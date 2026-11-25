@@ -48,12 +48,41 @@ const camposExtra = {
     { id: "primeraEdicion", icono: "calendario", etiqueta: "Fecha de publicación (1ª edición)" },
     { id: "edicionLeida", icono: "calendario", etiqueta: "Fecha de la edición que leí" },
     { id: "formato", icono: "etiqueta", etiqueta: "Formato", tipo: "select", opciones: ["Físico", "Digital"] }
+  ],
+  // La opción "" de Plataforma se ve como "—": así un juego nuevo no queda
+  // marcado como "PC" sin querer.
+  juegos: [
+    { id: "desarrolladora", icono: "edificio", etiqueta: "Desarrolladora" },
+    { id: "plataforma", icono: "etiqueta", etiqueta: "Plataforma", tipo: "select", opciones: ["", "PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular", "Otra"] },
+    { id: "lanzamiento", icono: "calendario", etiqueta: "Fecha de lanzamiento" },
+    { id: "horas", icono: "texto", etiqueta: "Horas jugadas" },
+    { id: "pais", icono: "bandera", etiqueta: "País" }
   ]
 };
 // Devuelve los campos extra de una categoría, o los de "peliculas" si
-// todavía no la personalicé (series, juegos, mangas, anime, por ahora).
+// todavía no la personalicé (series, mangas, anime, por ahora).
 function camposExtraDe(categoria) {
   return camposExtra[categoria] || camposExtra.peliculas;
+}
+
+// Categorías que NO piden "Título en español" (en un juego casi siempre
+// es el mismo nombre). Ni el formulario ni la ficha muestran esa fila.
+const sinTituloEs = ["juegos"];
+function usaTituloEs(categoria) {
+  return sinTituloEs.indexOf(categoria) === -1;
+}
+
+// Categorías que tienen una sección de CITAS al final (frases favoritas).
+// Se guardan como una lista de textos en detalles.citas.
+const categoriasConCitas = ["libros"];
+function usaCitas(categoria) {
+  return categoriasConCitas.indexOf(categoria) !== -1;
+}
+
+// Escapa un texto para meterlo dentro del HTML (las citas pueden traer
+// comillas, "<" o "&" y no quiero que rompan la página).
+function escaparHTML(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // Etiqueta para "¿cuándo la consumí?" - cambia según la categoría (una
@@ -62,10 +91,11 @@ function camposExtraDe(categoria) {
 // aparece (ni en la ficha ni en el formulario).
 const etiquetaFechaVista = {
   peliculas: "Fecha en que la vi",
-  libros: "Fecha en que lo leí"
+  libros: "Fecha en que lo leí",
+  juegos: "Fecha en que lo terminé"
 };
 // Devuelve la etiqueta de esta categoría, o "Fecha en que la vi" si todavía
-// no la personalicé (series, juegos, mangas, anime, por ahora).
+// no la personalicé (series, mangas, anime, por ahora).
 function etiquetaFechaVistaDe(categoria) {
   return etiquetaFechaVista.hasOwnProperty(categoria) ? etiquetaFechaVista[categoria] : "Fecha en que la vi";
 }
@@ -117,6 +147,7 @@ const iconosPropiedad = {
   etiqueta: '<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="#141414" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3 h4 l4 4-6.5 6.5-4-4V3Z"/><circle cx="10.6" cy="6.4" r="0.9" fill="#141414" stroke="none"/></svg>',
   parrafo: '<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="#141414" stroke-width="1.5" stroke-linecap="round"><line x1="3" y1="4" x2="15" y2="4"/><line x1="3" y1="8" x2="15" y2="8"/><line x1="3" y1="12" x2="11" y2="12"/><line x1="3" y1="16" x2="13" y2="16"/></svg>',
   comentario: '<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="#141414" stroke-width="1.5" stroke-linejoin="round"><path d="M3 4 h12 v8 H8 l-3 3 v-3 H3 Z"/></svg>',
+  cita: '<svg viewBox="0 0 18 18" width="15" height="15" fill="#141414"><path d="M3 13 q0-5 4-8 l1 1.2 q-2 1.6-2.3 3.3 H8 V13 Z M10 13 q0-5 4-8 l1 1.2 q-2 1.6-2.3 3.3 H15 V13 Z"/></svg>',
   imagen: '<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="#141414" stroke-width="1.5" stroke-linejoin="round"><rect x="3" y="3" width="12" height="12" rx="1.5"/><circle cx="7" cy="7" r="1.2" fill="#141414" stroke="none"/><path d="M4 13 l3.5-4 2.5 3 2-2.5 2.5 3.5" stroke-linecap="round"/></svg>'
 };
 
@@ -149,6 +180,7 @@ let portadaSubida = "";      // imagen subida desde el computador (mientras el f
 let indiceEditando = null;   // índice de la ficha que se está editando (null = ficha nueva)
 let estrellasFormulario = 0; // calificación elegida en el formulario, con clic directo
 let generosSeleccionados = []; // nombres de las etiquetas elegidas en el formulario actual
+let citasFormulario = [];    // citas (textos) del formulario actual, solo en categorías con citas
 let indiceArrastrado = null; // índice de la tarjeta que se está arrastrando en la grilla
 let entradasActuales = [];   // lo que trajo el backend de la categoría abierta ahora mismo
                               // (se llena en recargarEntradasActuales(); YA NO es data[categoriaActual])
@@ -179,7 +211,7 @@ function construirSidebar() {
   listaCategorias.innerHTML = categorias.map(function (c, i) {
     const numero = String(i + 1).padStart(2, "0");
     return '<li class="cat-item" data-cat="' + c.id + '" tabindex="0" style="--i:' + i + '">'
-      + '<span class="cat-pestana">CARPETA_' + numero + ' // ' + c.nombre.toLowerCase() + '</span>'
+      + '<span class="cat-pestana"><span class="cat-codigo">CARPETA_' + numero + ' // </span>' + c.nombre.toLowerCase() + '</span>'
       + '<span class="cat-cuerpo">'
       +   '<span class="cat-icono">' + iconosCategoria[c.id] + '</span>'
       +   '<span class="cat-nombre">' + c.nombre + '</span>'
@@ -314,6 +346,31 @@ function etiquetasHTML(nombres) {
 }
 // Edición (formulario): todas las etiquetas existentes, marcando las elegidas.
 // Cada una trae su "×" para poder eliminarla del todo (no solo desmarcarla).
+// Dibuja la lista de citas del formulario: una caja de texto por cita, con
+// una ✕ para quitarla. Lo que se escribe se va guardando en citasFormulario
+// (no se lee recién al guardar, porque redibujar la lista borraría lo escrito).
+function renderCitasFormulario() {
+  const cont = document.getElementById("f-citas");
+  if (!cont) return;   // esta categoría no tiene citas
+  cont.innerHTML = citasFormulario.length === 0
+    ? '<p class="citas-vacio">Todavía no hay citas.</p>'
+    : citasFormulario.map(function (c, i) {
+        return '<div class="cita-form">'
+          + '<textarea rows="2" autocomplete="off" data-i="' + i + '" placeholder="Escribe la cita...">' + escaparHTML(c) + '</textarea>'
+          + '<button type="button" class="cita-quitar" data-i="' + i + '" title="Quitar cita" aria-label="Quitar cita">✕</button>'
+          + '</div>';
+      }).join("");
+  cont.querySelectorAll("textarea").forEach(function (t) {
+    t.addEventListener("input", function () { citasFormulario[Number(t.dataset.i)] = t.value; });
+  });
+  cont.querySelectorAll(".cita-quitar").forEach(function (b) {
+    b.addEventListener("click", function () {
+      citasFormulario.splice(Number(b.dataset.i), 1);
+      renderCitasFormulario();
+    });
+  });
+}
+
 function renderEtiquetasFormulario() {
   const cont = document.getElementById("f-etiquetas");
   if (!cont) return;   // el formulario todavía no está en pantalla
@@ -430,6 +487,9 @@ async function mostrarGaleria() {
     // Misma etiqueta que ya usan la ficha y el formulario ("vi" para
     // películas, "leí" para libros) - antes acá quedó fija por error.
     const etiquetaFV = etiquetaFechaVistaDe(categoriaActual);
+    // FILE_01, FILE_02...: según la POSICIÓN en la grilla, contando desde
+    // abajo: la última tarjeta es FILE_01 y la de más arriba la más alta.
+    // Como al reordenar se redibuja todo, el número sigue a la posición.
     html += '<div class="grid-cards">' + entradasActuales.map(function (p, i) {
       // data-index nos permite saber qué película se clickeó (es la posición
       // dentro de entradasActuales, no el id real de la base de datos).
@@ -450,7 +510,7 @@ async function mostrarGaleria() {
       // La portada es "draggable=false" para que arrastrar el ícono (para
       // reposicionar la foto) no dispare el arrastre nativo que reordena la
       // tarjeta entera (ver "ARRASTRAR Y SOLTAR TARJETAS" más abajo).
-      return '<div class="card" data-index="' + i + '" draggable="true">'
+      return '<div class="card" data-index="' + i + '" data-file="' + String(entradasActuales.length - i).padStart(2, "0") + '" draggable="true">'
         + '<div class="portada" draggable="false" ' + fondo + '>' + iconoMoverPortadaHTML(p) + '</div>'
         + '<div class="card-info"><p class="card-titulo">' + p.titulo + '</p>'
         + autor + sinopsis
@@ -601,6 +661,20 @@ function activarModoMoverPortada(el, p) {
   });
 }
 
+// Sección "Citas" de la ficha (solo en categorías con citas, y solo si hay
+// alguna guardada): cada cita en su propio recuadro, como una tarjetita.
+function citasFichaHTML(p) {
+  if (!usaCitas(categoriaActual)) return "";
+  const citas = Array.isArray(p.detalles.citas) ? p.detalles.citas : [];
+  if (citas.length === 0) return "";
+  return '<p class="ficha-label">Citas</p>'
+    + '<div class="ficha-citas">'
+    + citas.map(function (c) {
+        return '<blockquote class="ficha-cita">' + escaparHTML(c) + '</blockquote>';
+      }).join("")
+    + '</div>';
+}
+
 // ===== FICHA (al hacer clic en una película) =====
 // Dibuja el detalle completo de una entrada. "i" es su posición dentro de
 // entradasActuales (no su id real).
@@ -642,7 +716,7 @@ function mostrarFicha(i) {
     + '<div class="ficha-portada" ' + fondo + '>' + iconoMoverPortadaHTML(p) + '</div>'
     + '<div class="ficha-datos">'
     +     '<h2 class="ficha-titulo">' + p.titulo + '</h2>'
-    +     '<p class="ficha-sub">Título en español: ' + (p.tituloEs || "—") + '</p>'
+    +     (usaTituloEs(categoriaActual) ? '<p class="ficha-sub">Título en español: ' + (p.tituloEs || "—") + '</p>' : '')
     // Estrellas de SOLO LECTURA acá: la calificación solo se cambia entrando
     // a "Editar" (ver filaPropiedad("estrella", ...) en mostrarFormulario).
     +     '<div class="rating-edit">' + estrellasHTML(p.estrellas) + '</div>'
@@ -655,7 +729,8 @@ function mostrarFicha(i) {
     + '<details class="ficha-comentario-desplegable">'
     +   '<summary>Mi comentario</summary>'
     +   '<div class="ficha-comentario">&gt; ' + (p.comentario || "—") + '</div>'
-    + '</details>';
+    + '</details>'
+    + citasFichaHTML(p);
 
   const elPortada = document.querySelector(".ficha-portada");
   if (elPortada) activarModoMoverPortada(elPortada, p);
@@ -671,6 +746,7 @@ function mostrarFormulario(indice) {
   portadaSubida = editando ? (editando.portada || "") : "";
   estrellasFormulario = editando ? (editando.estrellas || 0) : 0;
   generosSeleccionados = editando ? (editando.generos || []).slice() : [];
+  citasFormulario = (editando && Array.isArray(editando.detalles.citas)) ? editando.detalles.citas.slice() : [];
 
   const val = function (campo) { return editando ? escaparAtributo(editando[campo]) : ""; };
   const texto = function (campo) { return editando ? (editando[campo] || "") : ""; };
@@ -686,7 +762,7 @@ function mostrarFormulario(indice) {
     if (campo.tipo === "select") {
       const opcionesHtml = campo.opciones.map(function (op) {
         const marcado = editando && editando.detalles[campo.id] === op ? " selected" : "";
-        return '<option value="' + op + '"' + marcado + '>' + op + '</option>';
+        return '<option value="' + op + '"' + marcado + '>' + (op || "—") + '</option>';
       }).join("");
       campoHtml = '<select id="f-' + campo.id + '">' + opcionesHtml + '</select>';
     } else {
@@ -719,7 +795,9 @@ function mostrarFormulario(indice) {
   galeria.innerHTML =
     '<div class="formulario">'
     + filaPropiedad("texto", "Título", '<input id="f-titulo" type="text" autocomplete="off" value="' + val("titulo") + '">')
-    + filaPropiedad("texto", "Título en español", '<input id="f-tituloEs" type="text" autocomplete="off" value="' + val("tituloEs") + '">')
+    + (usaTituloEs(categoriaActual)
+        ? filaPropiedad("texto", "Título en español", '<input id="f-tituloEs" type="text" autocomplete="off" value="' + val("tituloEs") + '">')
+        : '')
     + filasExtraForm
     + filaPropiedad("etiqueta", "Género",
         '<div class="etiquetas-form" id="f-etiquetas"></div>'
@@ -738,6 +816,12 @@ function mostrarFormulario(indice) {
         + '<span class="nombre-archivo" id="f-archivo-nombre">' + (portadaSubida ? "Imagen actual" : "Sin imagen") + '</span>'
         + '<div id="f-preview">' + previewInicial + '</div>'
         + '<input id="f-portada" type="text" autocomplete="off" placeholder="...o pega un link de imagen" value="' + escaparAtributo(linkPortada) + '">')
+    // Citas: al final del formulario, solo en las categorías que las usan.
+    + (usaCitas(categoriaActual)
+        ? filaPropiedad("cita", "Citas",
+            '<div class="citas-form" id="f-citas"></div>'
+            + '<button type="button" class="btn-retro" id="f-cita-agregar">+ cita</button>')
+        : '')
     + '<p id="f-error" style="color:#a32d2d;font-size:13px;margin:6px 0 0;"></p>'
     + '<div class="form-acciones">'
     +   '<button class="btn-retro" id="f-guardar">Guardar</button>'
@@ -746,6 +830,16 @@ function mostrarFormulario(indice) {
     + '</div>';
 
   renderEtiquetasFormulario();
+  renderCitasFormulario();
+  const btnCitaAgregar = document.getElementById("f-cita-agregar");
+  if (btnCitaAgregar) {
+    btnCitaAgregar.addEventListener("click", function () {
+      citasFormulario.push("");
+      renderCitasFormulario();
+      const cajas = document.querySelectorAll("#f-citas textarea");
+      cajas[cajas.length - 1].focus();   // listo para escribir la cita nueva
+    });
+  }
 
   document.getElementById("f-archivo").addEventListener("change", leerArchivo);
   document.getElementById("f-guardar").addEventListener("click", guardarPelicula);
@@ -806,6 +900,12 @@ async function guardarPelicula() {
     const el = document.getElementById("f-" + campo.id);
     detallesForm[campo.id] = el ? el.value.trim() : "";
   });
+  // Las citas van también dentro de "detalles" (sin las que quedaron vacías).
+  if (usaCitas(categoriaActual)) {
+    detallesForm.citas = citasFormulario
+      .map(function (c) { return c.trim(); })
+      .filter(function (c) { return c !== ""; });
+  }
   // El campo "f-fechaVista" a veces ni siquiera existe en el HTML (si esta
   // categoría tiene "null" en etiquetaFechaVista) - por eso el chequeo
   // antes de leer su .value.
@@ -813,7 +913,8 @@ async function guardarPelicula() {
 
   const entrada = {
     titulo: titulo,
-    tituloEs: document.getElementById("f-tituloEs").value.trim(),
+    // "f-tituloEs" no existe en categorías sin título en español (ver usaTituloEs).
+    tituloEs: document.getElementById("f-tituloEs") ? document.getElementById("f-tituloEs").value.trim() : "",
     portada: portadaSubida || document.getElementById("f-portada").value.trim(),
     estrellas: estrellasFormulario,     // se elige haciendo clic en las estrellas
     sinopsis: document.getElementById("f-sinopsis").value.trim(),

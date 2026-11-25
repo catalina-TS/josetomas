@@ -111,7 +111,8 @@ body {
    y el recorte lo hace .cuerpo. */
 .ventana {
   position: relative;
-  width: 100%;
+  width: 70%;              /* la ventana ocupa el 70% del ancho de la pantalla */
+  min-width: min(100%, 860px);  /* ...pero en pantallas chicas no se aprieta de más */
   max-width: 1400px;
   height: 86vh;
   background: var(--papel);
@@ -353,6 +354,7 @@ body {
 .carpeta-abierta .lista-categorias {
   flex: none;
   align-items: flex-end;   /* pestañas apoyadas en la línea de abajo */
+  justify-content: flex-start;
   padding: 12px 0 0;
   gap: 4px;
   overflow-x: auto;
@@ -360,7 +362,8 @@ body {
 }
 .carpeta-abierta .lista-categorias::-webkit-scrollbar { display: none; }
 .carpeta-abierta .cat-item {
-  flex: none;
+  flex: 0 1 auto;          /* si no caben, las pestañas se achican (con "...") */
+  min-width: 0;
   height: auto;
   margin: 0;
   background: none;
@@ -394,7 +397,9 @@ body {
 .carpeta-abierta .cat-item:active { transform: translateY(-2px); }
 /* Pestaña de la carpeta abierta: color papel (se "funde" con el contenido
    de abajo) con una franja del color de la categoría arriba. */
-.carpeta-abierta .cat-item.activa { transform: none; }
+.carpeta-abierta .cat-item.activa { transform: none; flex-shrink: 0; }  /* la abierta se lee entera */
+/* Las pestañas no activas muestran solo el nombre, para que quepan todas. */
+.carpeta-abierta .cat-item:not(.activa) .cat-codigo { display: none; }
 .carpeta-abierta .cat-item.activa .cat-pestana {
   background: var(--papel);
   border-bottom: 3px solid var(--papel);
@@ -514,14 +519,12 @@ body {
 
 /* ---------- GALERÍA: cada tarjeta es un archivo con pestaña ---------- */
 .grid-cards {
-  counter-reset: archivo;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 42px 22px;          /* más espacio vertical: ahí viven las pestañas */
   margin-top: 34px;
 }
 .card {
-  counter-increment: archivo;
   position: relative;
   border: var(--borde);
   border-radius: 0 var(--radio) var(--radio) var(--radio);
@@ -530,7 +533,7 @@ body {
   transition: transform 0.08s, box-shadow 0.08s;
 }
 .card::before {             /* pestaña: FILE_01 //, FILE_02 //... */
-  content: "FILE_" counter(archivo, decimal-leading-zero) " //";
+  content: "FILE_" attr(data-file) " //";  /* número según la posición en la grilla (script.js) */
   position: absolute;
   left: -3px;
   bottom: 100%;
@@ -810,6 +813,60 @@ body {
   font-size: 13px;
   line-height: 1.55;
 }
+
+/* ---------- CITAS (libros) ----------
+   En la ficha: cada cita es una tarjetita con comillas grandes. */
+.ficha-citas { display: flex; flex-direction: column; gap: 14px; }
+.ficha-cita {
+  position: relative;
+  margin: 0;
+  padding: 16px 18px 16px 52px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-left: 8px solid var(--acento);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-chica);
+  font-size: 15px;
+  line-height: 1.55;
+  font-style: italic;
+  white-space: pre-line;      /* respeta los saltos de línea de la cita */
+  max-width: 75ch;
+}
+.ficha-cita::before {
+  content: "“";
+  position: absolute;
+  left: 12px;
+  top: 2px;
+  font-family: var(--fuente-titulo);
+  font-size: 46px;
+  line-height: 1;
+  font-style: normal;
+}
+/* En el formulario: una caja por cita con su ✕ al lado. */
+.citas-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.citas-vacio {
+  margin: 6px 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+  opacity: 0.7;
+}
+.cita-form { display: flex; gap: 8px; align-items: flex-start; }
+.cita-form textarea { flex: 1; border-left: 4px solid var(--acento) !important; }
+.cita-quitar {
+  flex: none;
+  width: 28px; height: 28px;
+  margin-top: 3px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tinta);
+  background: var(--papel);
+  border: 2px solid var(--tinta);
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 var(--tinta);
+}
+.cita-quitar:hover { background: var(--rojo); color: var(--papel-claro); }
+.cita-quitar:active { box-shadow: none; transform: translate(2px, 2px); }
 
 /* ---------- BOTONES ---------- */
 .btn-retro {
@@ -1170,7 +1227,7 @@ body {
    el nombre en horizontal). Abierta: la fila de pestañas se desliza. */
 @media (max-width: 760px) {
   body { padding: 30px 14px 18px; }
-  .ventana { height: 88vh; box-shadow: 7px 7px 0 var(--tinta); }
+  .ventana { width: 100%; min-width: 0; height: 88vh; box-shadow: 7px 7px 0 var(--tinta); }
   .archivador { padding: 14px 16px 20px; overflow-y: auto; }
   .lista-categorias {
     flex: none;
