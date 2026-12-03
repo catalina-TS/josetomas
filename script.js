@@ -3,6 +3,35 @@
 // (Render u otro hosting), esta es la ÚNICA línea que tengo que cambiar.
 const API_URL = "https://josetomas-backend.onrender.com";
 
+// ===== EL USUARIO =====
+// Lo que se ve en el inicio de sesión (y arriba a la derecha).
+// "foto" es la ruta a la foto de perfil: basta con dejar una imagen con ese
+// nombre en esa carpeta. Si no existe (o no carga), se ve la inicial.
+const USUARIO = {
+  nombre: "José Tomás",
+  usuario: "Ilk4y",
+  foto: "assets/img/foto-perfil.jpg"
+};
+
+// Arma el cuadrito de la foto de perfil. La inicial va DEBAJO de la foto:
+// si la imagen no carga, onerror la saca y queda visible la inicial.
+function avatarHTML(clase) {
+  return '<span class="avatar ' + (clase || "") + '">'
+    + '<span class="avatar-inicial">' + USUARIO.nombre.charAt(0) + '</span>'
+    + '<img src="' + USUARIO.foto + '" alt="' + USUARIO.nombre + '" onerror="this.remove()">'
+    + '</span>';
+}
+
+// Pinta el usuario arriba a la derecha, en la barra de título: foto (o la
+// inicial), el nombre y el @usuario debajo.
+function pintarUsuario() {
+  document.getElementById("usuario").innerHTML = avatarHTML()
+    + '<span class="usuario-textos">'
+    +   '<span class="usuario-nombre">' + escaparHTML(USUARIO.nombre) + '</span>'
+    +   '<span class="usuario-arroba">@' + escaparHTML(USUARIO.usuario) + '</span>'
+    + '</span>';
+}
+
 // ===== CATEGORÍAS =====
 // La lista maestra de secciones de mi bitácora. "id" es el valor técnico que
 // uso en las URLs del backend y como clave interna; "nombre" es lo que se ve
@@ -40,8 +69,21 @@ const camposExtra = {
     { id: "anio", icono: "calendario", etiqueta: "Fecha de publicación" },
     { id: "pais", icono: "bandera", etiqueta: "País" }
   ],
+  // "temporadas" es especial (tipo: "temporadas"): no es un texto, es una
+  // LISTA guardada en detalles.temporadas como [{ nombre, nota }, ...]. Las
+  // estrellas de la serie son el PROMEDIO de esas notas (promedioTemporadas).
+  // La clave "director" es la misma que usaban las series antes (cuando
+  // tomaban los campos de películas), así no se pierde lo ya anotado.
+  series: [
+    { id: "director", icono: "persona", etiqueta: "Director/a" },
+    { id: "plataforma", icono: "etiqueta", etiqueta: "Plataforma / canal" },
+    { id: "pais", icono: "bandera", etiqueta: "País" },
+    { id: "emision", icono: "calendario", etiqueta: "Fecha de emisión" },
+    { id: "capitulos", icono: "texto", etiqueta: "Capítulos" },
+    { id: "temporadas", icono: "estrella", etiqueta: "Temporadas", tipo: "temporadas" }
+  ],
   libros: [
-    { id: "autor", icono: "persona", etiqueta: "Autora/o" },
+    { id: "autor", icono: "persona", etiqueta: "Autor/a" },
     { id: "editorial", icono: "edificio", etiqueta: "Editorial" },
     { id: "pais", icono: "bandera", etiqueta: "País" },
     { id: "paginas", icono: "texto", etiqueta: "Páginas" },
@@ -49,18 +91,42 @@ const camposExtra = {
     { id: "edicionLeida", icono: "calendario", etiqueta: "Fecha de la edición que leí" },
     { id: "formato", icono: "etiqueta", etiqueta: "Formato", tipo: "select", opciones: ["Físico", "Digital"] }
   ],
-  // La opción "" de Plataforma se ve como "—": así un juego nuevo no queda
-  // marcado como "PC" sin querer.
+  // En los <select>, la opción "" se ve como "—" (así una entrada nueva no
+  // queda marcada con la primera opción sin querer).
+  // Juegos: "Estudio" y "Fecha de publicación" usan las claves que tenían
+  // antes ("desarrolladora" y "lanzamiento"), así no se pierde lo anotado.
   juegos: [
-    { id: "desarrolladora", icono: "edificio", etiqueta: "Desarrolladora" },
-    { id: "plataforma", icono: "etiqueta", etiqueta: "Plataforma", tipo: "select", opciones: ["", "PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular", "Otra"] },
-    { id: "lanzamiento", icono: "calendario", etiqueta: "Fecha de lanzamiento" },
+    { id: "director", icono: "persona", etiqueta: "Director/a" },
+    { id: "desarrolladora", icono: "edificio", etiqueta: "Estudio" },
+    { id: "lanzamiento", icono: "calendario", etiqueta: "Fecha de publicación" },
+    { id: "pais", icono: "bandera", etiqueta: "País" },
     { id: "horas", icono: "texto", etiqueta: "Horas jugadas" },
-    { id: "pais", icono: "bandera", etiqueta: "País" }
+    { id: "plataforma", icono: "etiqueta", etiqueta: "Plataforma", tipo: "select", opciones: ["", "PC", "PlayStation", "Xbox", "Nintendo Switch", "Celular", "Otra"] }
+  ],
+  // Mangas y anime usaban los campos de películas: donde el dato es el
+  // mismo, reutilizo esas claves ("director" para Autor/a, "estudio",
+  // "anio" para la fecha) para no perder lo que ya estaba anotado.
+  mangas: [
+    { id: "director", icono: "persona", etiqueta: "Autor/a" },
+    { id: "estudio", icono: "edificio", etiqueta: "Editorial" },
+    { id: "tomos", icono: "texto", etiqueta: "Tomos" },
+    { id: "capitulos", icono: "texto", etiqueta: "Capítulos" },
+    { id: "anio", icono: "calendario", etiqueta: "Fecha de publicación" },
+    { id: "demografia", icono: "etiqueta", etiqueta: "Demografía", tipo: "select", opciones: ["", "Shōnen", "Shōjo", "Seinen", "Josei", "Kodomo"] },
+    { id: "estado", icono: "etiqueta", etiqueta: "Estado", tipo: "select", opciones: ["", "En publicación", "Finalizado"] },
+    { id: "formato", icono: "etiqueta", etiqueta: "Formato", tipo: "select", opciones: ["Físico", "Digital"] }
+  ],
+  // Anime: temporadas con nota y promedio, igual que series.
+  anime: [
+    { id: "director", icono: "persona", etiqueta: "Autor/a" },
+    { id: "estudio", icono: "edificio", etiqueta: "Estudio" },
+    { id: "anio", icono: "calendario", etiqueta: "Fecha de emisión" },
+    { id: "capitulos", icono: "texto", etiqueta: "Capítulos" },
+    { id: "temporadas", icono: "estrella", etiqueta: "Temporadas", tipo: "temporadas" }
   ]
 };
-// Devuelve los campos extra de una categoría, o los de "peliculas" si
-// todavía no la personalicé (series, mangas, anime, por ahora).
+// Devuelve los campos extra de una categoría (si alguna nueva todavía no
+// tiene los suyos, usa los de "peliculas").
 function camposExtraDe(categoria) {
   return camposExtra[categoria] || camposExtra.peliculas;
 }
@@ -73,10 +139,47 @@ function usaTituloEs(categoria) {
 }
 
 // Categorías que tienen una sección de CITAS al final (frases favoritas).
-// Se guardan como una lista de textos en detalles.citas.
+// Se guardan en detalles.citas como [{ texto, pagina }, ...].
 const categoriasConCitas = ["libros"];
 function usaCitas(categoria) {
   return categoriasConCitas.indexOf(categoria) !== -1;
+}
+// Las citas guardadas antes eran textos sueltos ("..."), sin página: acá
+// las paso todas al formato nuevo { texto, pagina } para no perder ninguna.
+function normalizarCitas(lista) {
+  return (Array.isArray(lista) ? lista : []).map(function (c) {
+    return typeof c === "string"
+      ? { texto: c, pagina: "" }
+      : { texto: String(c && c.texto || ""), pagina: String(c && c.pagina || "") };
+  });
+}
+
+// ¿Esta categoría lleva lista de temporadas con nota? (hoy: series)
+function usaTemporadas(categoria) {
+  return camposExtraDe(categoria).some(function (c) { return c.tipo === "temporadas"; });
+}
+// Promedio de las notas de las temporadas (solo las que tienen nota).
+// Devuelve { exacto: 4.33, estrellas: 4.5, cuantas: 3 }, o null si ninguna
+// temporada tiene nota. "estrellas" va redondeado a media estrella, que es
+// lo que se puede dibujar.
+function promedioTemporadas(lista) {
+  const notas = (lista || []).map(function (t) { return Number(t.nota) || 0; })
+    .filter(function (n) { return n > 0; });
+  if (notas.length === 0) return null;
+  const exacto = notas.reduce(function (a, b) { return a + b; }, 0) / notas.length;
+  return { exacto: exacto, estrellas: Math.round(exacto * 2) / 2, cuantas: notas.length };
+}
+// Texto bajo las estrellas: "4,5 · promedio de 2 temporadas".
+function textoPromedio(prom) {
+  return prom.exacto.toFixed(1).replace(".", ",") + " · promedio de "
+    + (prom.cuantas === 1 ? "1 temporada" : prom.cuantas + " temporadas");
+}
+// "38" -> "38 capítulos", "1" -> "1 capítulo"; si escribí otra cosa
+// ("24 + 2 especiales"), queda tal cual. Sirve igual para tomos y horas.
+function conUnidad(valor, singular, plural) {
+  valor = String(valor || "").trim();
+  if (!valor) return "";
+  return /^\d+([.,]\d+)?$/.test(valor) ? valor + " " + (valor === "1" ? singular : plural) : valor;
 }
 
 // Escapa un texto para meterlo dentro del HTML (las citas pueden traer
@@ -91,11 +194,14 @@ function escaparHTML(s) {
 // aparece (ni en la ficha ni en el formulario).
 const etiquetaFechaVista = {
   peliculas: "Fecha en que la vi",
+  series: "Fecha en que la vi",
   libros: "Fecha en que lo leí",
-  juegos: "Fecha en que lo terminé"
+  mangas: "Fecha en que lo leí",
+  anime: "Fecha en que lo vi",
+  juegos: "Fecha en que lo jugué"
 };
-// Devuelve la etiqueta de esta categoría, o "Fecha en que la vi" si todavía
-// no la personalicé (series, mangas, anime, por ahora).
+// Devuelve la etiqueta de esta categoría, o "Fecha en que la vi" si es una
+// categoría nueva que todavía no tiene la suya.
 function etiquetaFechaVistaDe(categoria) {
   return etiquetaFechaVista.hasOwnProperty(categoria) ? etiquetaFechaVista[categoria] : "Fecha en que la vi";
 }
@@ -170,6 +276,9 @@ const galeria = document.getElementById("galeria");
 const tituloCategoria = document.getElementById("titulo-categoria");
 const contadorEntradas = document.getElementById("contador-entradas");
 const listaCategorias = document.getElementById("lista-categorias");
+// La carpeta abierta: es ELLA la que tiene la barra para bajar (no la
+// ventana del navegador), así que su scrollTop es "la altura" de la galería.
+const contenido = document.getElementById("contenido");
 
 // Variables de estado: van cambiando mientras uso la app, y varias funciones
 // las leen/escriben. No son datos que se guarden en ningún lado - son solo
@@ -180,8 +289,10 @@ let portadaSubida = "";      // imagen subida desde el computador (mientras el f
 let indiceEditando = null;   // índice de la ficha que se está editando (null = ficha nueva)
 let estrellasFormulario = 0; // calificación elegida en el formulario, con clic directo
 let generosSeleccionados = []; // nombres de las etiquetas elegidas en el formulario actual
-let citasFormulario = [];    // citas (textos) del formulario actual, solo en categorías con citas
+let citasFormulario = [];    // citas [{ texto, pagina }] del formulario actual, solo en categorías con citas
+let temporadasFormulario = []; // [{ nombre, nota }] del formulario actual, solo en categorías con temporadas
 let indiceArrastrado = null; // índice de la tarjeta que se está arrastrando en la grilla
+let posicionGaleria = null;  // altura (scroll) de la galería al abrir una ficha, para volver ahí
 let entradasActuales = [];   // lo que trajo el backend de la categoría abierta ahora mismo
                               // (se llena en recargarEntradasActuales(); YA NO es data[categoriaActual])
 let generosDisponibles = []; // lista de etiquetas de género que trajo el backend
@@ -287,7 +398,6 @@ function conTransicion(cambio, alTerminar) {
 // "desplegando" del contenido (quitarla, forzar un reflow leyendo
 // offsetWidth, y volver a ponerla).
 function animarDespliegue() {
-  const contenido = document.getElementById("contenido");
   contenido.classList.remove("desplegando");
   void contenido.offsetWidth;
   contenido.classList.add("desplegando");
@@ -346,9 +456,10 @@ function etiquetasHTML(nombres) {
 }
 // Edición (formulario): todas las etiquetas existentes, marcando las elegidas.
 // Cada una trae su "×" para poder eliminarla del todo (no solo desmarcarla).
-// Dibuja la lista de citas del formulario: una caja de texto por cita, con
-// una ✕ para quitarla. Lo que se escribe se va guardando en citasFormulario
-// (no se lee recién al guardar, porque redibujar la lista borraría lo escrito).
+// Dibuja la lista de citas del formulario: por cada una, el texto (la caja
+// crece sola al escribir), la página (opcional) y una ✕ para quitarla. Lo
+// que se escribe se va guardando en citasFormulario (no se lee recién al
+// guardar, porque redibujar la lista borraría lo escrito).
 function renderCitasFormulario() {
   const cont = document.getElementById("f-citas");
   if (!cont) return;   // esta categoría no tiene citas
@@ -356,12 +467,22 @@ function renderCitasFormulario() {
     ? '<p class="citas-vacio">Todavía no hay citas.</p>'
     : citasFormulario.map(function (c, i) {
         return '<div class="cita-form">'
-          + '<textarea rows="2" autocomplete="off" data-i="' + i + '" placeholder="Escribe la cita...">' + escaparHTML(c) + '</textarea>'
+          + '<div class="cita-form-cuerpo">'
+          +   '<textarea class="cita-texto" rows="1" autocomplete="off" data-i="' + i + '" placeholder="Escribe la cita...">' + escaparHTML(c.texto) + '</textarea>'
+          +   '<label class="cita-pagina-label">pág. <input type="text" class="cita-pagina" data-i="' + i + '" autocomplete="off" placeholder="—" value="' + escaparAtributo(c.pagina) + '"></label>'
+          + '</div>'
           + '<button type="button" class="cita-quitar" data-i="' + i + '" title="Quitar cita" aria-label="Quitar cita">✕</button>'
           + '</div>';
       }).join("");
-  cont.querySelectorAll("textarea").forEach(function (t) {
-    t.addEventListener("input", function () { citasFormulario[Number(t.dataset.i)] = t.value; });
+  cont.querySelectorAll(".cita-texto").forEach(function (t) {
+    ajustarAlto(t);
+    t.addEventListener("input", function () {
+      citasFormulario[Number(t.dataset.i)].texto = t.value;
+      ajustarAlto(t);
+    });
+  });
+  cont.querySelectorAll(".cita-pagina").forEach(function (input) {
+    input.addEventListener("input", function () { citasFormulario[Number(input.dataset.i)].pagina = input.value; });
   });
   cont.querySelectorAll(".cita-quitar").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -369,6 +490,13 @@ function renderCitasFormulario() {
       renderCitasFormulario();
     });
   });
+}
+
+// Ajusta el alto de un <textarea> a su contenido: primero "auto" (para que
+// también pueda achicarse si borro texto) y después justo lo que necesita.
+function ajustarAlto(area) {
+  area.style.height = "auto";
+  area.style.height = area.scrollHeight + "px";
 }
 
 function renderEtiquetasFormulario() {
@@ -407,6 +535,7 @@ async function abrirCategoria(cat) {
   conTransicion(function () {
     if (liOrigen) liOrigen.classList.remove("origen");
     categoriaActual = cat;
+    posicionGaleria = null;   // categoría recién abierta: la galería parte desde arriba
     marcarCategoriaActiva();
     // Dejo el contenido listo con el título nuevo para que la "foto" de
     // después de la transición no muestre la carpeta anterior.
@@ -507,13 +636,30 @@ async function mostrarGaleria() {
       const autor = valorSubtitulo ? '<p class="card-autor">' + valorSubtitulo + '</p>' : '';
       const sinopsis = p.sinopsis ? '<p class="card-sinopsis">' + p.sinopsis + '</p>' : '';
       const fechaVista = (p.fechaVista && etiquetaFV) ? '<p class="card-fecha-vista">' + etiquetaFV + ': ' + p.fechaVista + '</p>' : '';
+      // Resumen bajo el subtítulo, solo con lo anotado:
+      // series/anime "38 capítulos · 2 temporadas · Netflix",
+      // mangas "12 tomos · 110 capítulos", juegos "42 horas · PC".
+      const nTemp = (p.detalles.temporadas || []).length;
+      const partes = [
+        conUnidad(p.detalles.tomos, "tomo", "tomos"),
+        conUnidad(p.detalles.capitulos, "capítulo", "capítulos"),
+        nTemp ? nTemp + (nTemp === 1 ? " temporada" : " temporadas") : "",
+        conUnidad(p.detalles.horas, "hora", "horas"),
+        p.detalles.plataforma || ""
+      ].filter(Boolean);
+      const resumenSerie = partes.length ? '<p class="card-resumen">' + escaparHTML(partes.join(" · ")) + '</p>' : '';
       // La portada es "draggable=false" para que arrastrar el ícono (para
       // reposicionar la foto) no dispare el arrastre nativo que reordena la
       // tarjeta entera (ver "ARRASTRAR Y SOLTAR TARJETAS" más abajo).
-      return '<div class="card" data-index="' + i + '" data-file="' + String(entradasActuales.length - i).padStart(2, "0") + '" draggable="true">'
-        + '<div class="portada" draggable="false" ' + fondo + '>' + iconoMoverPortadaHTML(p) + '</div>'
+      // En libros la tarjeta es solo el libro y la pestaña FILE_ va pegada a
+      // la tapa, por eso la portada también lleva su data-file.
+      // Sin foto, el título va "impreso" en la tapa (solo se ve en libros,
+      // ver style.css).
+      const numeroFile = String(entradasActuales.length - i).padStart(2, "0");
+      return '<div class="card" data-index="' + i + '" data-file="' + numeroFile + '" draggable="true">'
+        + '<div class="portada" draggable="false" data-file="' + numeroFile + '" ' + fondo + '>' + tituloImpresoHTML(p) + iconoMoverPortadaHTML(p) + '</div>'
         + '<div class="card-info"><p class="card-titulo">' + p.titulo + '</p>'
-        + autor + sinopsis
+        + autor + resumenSerie + sinopsis
         + '<div class="estrellas">' + estrellasHTML(p.estrellas) + '</div>'
         + fechaVista
         + '</div></div>';
@@ -521,6 +667,12 @@ async function mostrarGaleria() {
   }
 
   galeria.innerHTML = html;
+  // Si venía de una ficha (volver, guardar, eliminar), vuelvo a la altura
+  // en que estaba la galería, en vez de quedar arriba de todo.
+  if (posicionGaleria !== null) {
+    contenido.scrollTop = posicionGaleria;
+    posicionGaleria = null;
+  }
   document.getElementById("btn-agregar").addEventListener("click", mostrarFormulario);
   // Una portada por tarjeta (las que no tienen foto, activarModoMoverPortada
   // no hace nada con ellas).
@@ -529,6 +681,12 @@ async function mostrarGaleria() {
     const p = entradasActuales[parseInt(card.dataset.index)];
     if (p) activarModoMoverPortada(el, p);
   });
+}
+
+// Título "impreso" en la tapa cuando no hay foto (style.css solo lo
+// muestra en los libros; en las demás categorías queda escondido).
+function tituloImpresoHTML(p) {
+  return p.portada ? '' : '<span class="portada-titulo">' + escaparHTML(p.titulo) + '</span>';
 }
 
 // Ícono de "mover": solo si hay foto (si no, no hay nada que arrastrar). Un
@@ -662,15 +820,19 @@ function activarModoMoverPortada(el, p) {
 }
 
 // Sección "Citas" de la ficha (solo en categorías con citas, y solo si hay
-// alguna guardada): cada cita en su propio recuadro, como una tarjetita.
+// alguna guardada): cada cita en su propio recuadro, como una tarjetita,
+// con la página abajo si la anoté. Va entre Sinopsis y Comentario.
 function citasFichaHTML(p) {
   if (!usaCitas(categoriaActual)) return "";
-  const citas = Array.isArray(p.detalles.citas) ? p.detalles.citas : [];
+  const citas = normalizarCitas(p.detalles.citas).filter(function (c) { return c.texto.trim() !== ""; });
   if (citas.length === 0) return "";
   return '<p class="ficha-label">Citas</p>'
     + '<div class="ficha-citas">'
     + citas.map(function (c) {
-        return '<blockquote class="ficha-cita">' + escaparHTML(c) + '</blockquote>';
+        return '<figure class="ficha-cita">'
+          + '<blockquote>' + escaparHTML(c.texto) + '</blockquote>'
+          + (c.pagina.trim() ? '<figcaption>pág. ' + escaparHTML(c.pagina.trim()) + '</figcaption>' : '')
+          + '</figure>';
       }).join("")
     + '</div>';
 }
@@ -681,6 +843,7 @@ function citasFichaHTML(p) {
 function mostrarFicha(i) {
   portadaEnModoMover = null;   // se va a redibujar todo: no queda ninguna portada "en modo"
   fichaActual = i;
+  contenido.scrollTop = 0;     // la ficha se lee desde arriba
   const p = entradasActuales[i];
   // Mismo truco de "dos fondos apilados" que en la tarjeta de la galería:
   // punteado semitransparente encima, foto real debajo. A diferencia de la
@@ -691,11 +854,25 @@ function mostrarFicha(i) {
     ? 'style="background-image:radial-gradient(rgba(20,20,20,0.18) 1.1px, transparent 1.3px), url(\'' + p.portada + '\');background-size:5px 5px, cover;background-position:0 0, ' + p.posicionX + '% ' + p.posicionY + '%"'
     : '';
   // Una fila "<b>Etiqueta:</b> valor" por cada campo extra de esta
-  // categoría (Director/a+Estudio+Fecha+País para películas, Autora/o+
+  // categoría (Director/a+Estudio+Fecha+País para películas, Autor/a+
   // Editorial+País+Páginas+Formato para libros, etc.) - "—" si está vacío.
   const filasExtraFicha = camposExtraDe(categoriaActual).map(function (campo) {
+    // Temporadas: una lista, cada una con su nombre y sus estrellas.
+    if (campo.tipo === "temporadas") {
+      const lista = p.detalles.temporadas || [];
+      const valor = lista.length
+        ? '<div class="temporadas-lista">' + lista.map(function (t) {
+            return '<div class="temporada"><span class="temporada-nombre">' + escaparHTML(t.nombre) + '</span>'
+              + (Number(t.nota) > 0 ? estrellasHTML(Number(t.nota)) : '<span class="temporada-sin-nota">sin nota</span>')
+              + '</div>';
+          }).join("") + '</div>'
+        : "—";
+      return '<div class="dato"><b>' + campo.etiqueta + ':</b> ' + valor + '</div>';
+    }
     return '<p class="dato"><b>' + campo.etiqueta + ':</b> ' + (p.detalles[campo.id] || "—") + '</p>';
   }).join("");
+  // Si las estrellas son el promedio de las temporadas, se dice abajo.
+  const prom = usaTemporadas(categoriaActual) ? promedioTemporadas(p.detalles.temporadas) : null;
   // "Fecha en que la vi/leí", con la etiqueta que le toque a esta categoría
   // (o nada, si esa categoría no la usa - ver etiquetaFechaVista).
   const etiquetaFV = etiquetaFechaVistaDe(categoriaActual);
@@ -713,24 +890,26 @@ function mostrarFicha(i) {
     // un banner ancho arriba de todo, como una portada de verdad. Por eso
     // salió del <div class="ficha-cabecera"> que las ponía una junto a la
     // otra (ver style.css: esa clase ya no se usa más acá).
-    + '<div class="ficha-portada" ' + fondo + '>' + iconoMoverPortadaHTML(p) + '</div>'
+    + '<div class="ficha-portada" ' + fondo + '>' + tituloImpresoHTML(p) + iconoMoverPortadaHTML(p) + '</div>'
     + '<div class="ficha-datos">'
     +     '<h2 class="ficha-titulo">' + p.titulo + '</h2>'
     +     (usaTituloEs(categoriaActual) ? '<p class="ficha-sub">Título en español: ' + (p.tituloEs || "—") + '</p>' : '')
     // Estrellas de SOLO LECTURA acá: la calificación solo se cambia entrando
     // a "Editar" (ver filaPropiedad("estrella", ...) en mostrarFormulario).
-    +     '<div class="rating-edit">' + estrellasHTML(p.estrellas) + '</div>'
+    +     '<div class="rating-edit">' + estrellasHTML(prom ? prom.estrellas : p.estrellas)
+    +       (prom ? '<span class="nota-promedio">' + textoPromedio(prom) + '</span>' : '')
+    +     '</div>'
     +     filasExtraFicha
     +     '<p class="dato"><b>Género:</b> ' + etiquetasHTML(generosFicha) + '</p>'
     +     filaFechaVista
     + '</div>'
     + '<p class="ficha-label">Sinopsis</p>'
     + '<p class="ficha-texto">' + (p.sinopsis || "—") + '</p>'
+    + citasFichaHTML(p)
     + '<details class="ficha-comentario-desplegable">'
     +   '<summary>Mi comentario</summary>'
     +   '<div class="ficha-comentario">&gt; ' + (p.comentario || "—") + '</div>'
-    + '</details>'
-    + citasFichaHTML(p);
+    + '</details>';
 
   const elPortada = document.querySelector(".ficha-portada");
   if (elPortada) activarModoMoverPortada(elPortada, p);
@@ -741,12 +920,16 @@ function mostrarFicha(i) {
 // entradasActuales) y al guardar se reemplaza en vez de crear una nueva.
 function mostrarFormulario(indice) {
   indiceEditando = (typeof indice === "number") ? indice : null;
+  contenido.scrollTop = 0;     // el formulario también parte desde arriba
   const editando = indiceEditando !== null ? entradasActuales[indiceEditando] : null;
 
   portadaSubida = editando ? (editando.portada || "") : "";
   estrellasFormulario = editando ? (editando.estrellas || 0) : 0;
   generosSeleccionados = editando ? (editando.generos || []).slice() : [];
-  citasFormulario = (editando && Array.isArray(editando.detalles.citas)) ? editando.detalles.citas.slice() : [];
+  citasFormulario = editando ? normalizarCitas(editando.detalles.citas) : [];
+  temporadasFormulario = (editando && Array.isArray(editando.detalles.temporadas))
+    ? editando.detalles.temporadas.map(function (t) { return { nombre: t.nombre || "", nota: Number(t.nota) || 0 }; })
+    : [];
 
   const val = function (campo) { return editando ? escaparAtributo(editando[campo]) : ""; };
   const texto = function (campo) { return editando ? (editando[campo] || "") : ""; };
@@ -759,7 +942,12 @@ function mostrarFormulario(indice) {
   // sus opciones; si no, un <input> de texto normal, igual que los demás.
   const filasExtraForm = camposExtraDe(categoriaActual).map(function (campo) {
     let campoHtml;
-    if (campo.tipo === "select") {
+    if (campo.tipo === "temporadas") {
+      // La lista la dibuja renderTemporadasFormulario() (se redibuja al
+      // agregar o quitar una temporada).
+      campoHtml = '<div class="temporadas-lista" id="f-temporadas"></div>'
+        + '<button type="button" class="btn-retro" id="f-temporada-agregar">+ temporada</button>';
+    } else if (campo.tipo === "select") {
       const opcionesHtml = campo.opciones.map(function (op) {
         const marcado = editando && editando.detalles[campo.id] === op ? " selected" : "";
         return '<option value="' + op + '"' + marcado + '>' + (op || "—") + '</option>';
@@ -808,20 +996,26 @@ function mostrarFormulario(indice) {
     + filaFechaVistaForm
     + filaPropiedad("estrella", "Calificación", '<div class="rating-edit" id="f-rating">' + estrellasEditablesHTML(estrellasFormulario) + '</div>')
     + filaPropiedad("parrafo", "Sinopsis", '<textarea id="f-sinopsis" rows="3" autocomplete="off">' + texto("sinopsis") + '</textarea>')
-    + filaPropiedad("comentario", "Mi comentario", '<textarea id="f-comentario" rows="3" autocomplete="off">' + texto("comentario") + '</textarea>')
-    + filaPropiedad("imagen", "Portada",
-        '<label class="btn-retro" for="f-archivo">Elegir imagen</label>'
-        + (portadaSubida || linkPortada ? ' <button type="button" class="btn-retro btn-eliminar" id="f-quitar-imagen">Quitar imagen</button>' : '')
-        + '<input id="f-archivo" type="file" accept="image/*" class="input-archivo-oculto">'
-        + '<span class="nombre-archivo" id="f-archivo-nombre">' + (portadaSubida ? "Imagen actual" : "Sin imagen") + '</span>'
-        + '<div id="f-preview">' + previewInicial + '</div>'
-        + '<input id="f-portada" type="text" autocomplete="off" placeholder="...o pega un link de imagen" value="' + escaparAtributo(linkPortada) + '">')
-    // Citas: al final del formulario, solo en las categorías que las usan.
+    // Citas: entre Sinopsis y Comentario (igual que en la ficha), solo en
+    // las categorías que las usan.
     + (usaCitas(categoriaActual)
         ? filaPropiedad("cita", "Citas",
             '<div class="citas-form" id="f-citas"></div>'
             + '<button type="button" class="btn-retro" id="f-cita-agregar">+ cita</button>')
         : '')
+    + filaPropiedad("comentario", "Mi comentario", '<textarea id="f-comentario" rows="3" autocomplete="off">' + texto("comentario") + '</textarea>')
+    // Toda la fila de Portada sirve para soltar una imagen arrastrada.
+    + filaPropiedad("imagen", "Portada",
+        '<div class="zona-portada" id="f-zona">'
+        + '<label class="btn-retro" for="f-archivo">Elegir imagen</label>'
+        + ' <button type="button" class="btn-retro btn-eliminar" id="f-quitar-imagen"' + (portadaSubida || linkPortada ? '' : ' hidden') + '>Quitar imagen</button>'
+        + '<input id="f-archivo" type="file" accept="image/*" class="input-archivo-oculto">'
+        + '<span class="nombre-archivo" id="f-archivo-nombre">' + (portadaSubida ? "Imagen actual" : "Sin imagen") + '</span>'
+        + '<span class="nombre-archivo-ayuda">(o arrastra una imagen hasta acá)</span>'
+        + '<div id="f-preview">' + previewInicial + '</div>'
+        + '<input id="f-portada" type="text" autocomplete="off" placeholder="...o pega un link de imagen" value="' + escaparAtributo(linkPortada) + '">'
+        + '<span class="zona-portada-aviso">Suelta la imagen acá</span>'
+        + '</div>')
     + '<p id="f-error" style="color:#a32d2d;font-size:13px;margin:6px 0 0;"></p>'
     + '<div class="form-acciones">'
     +   '<button class="btn-retro" id="f-guardar">Guardar</button>'
@@ -831,12 +1025,21 @@ function mostrarFormulario(indice) {
 
   renderEtiquetasFormulario();
   renderCitasFormulario();
+  if (document.getElementById("f-temporadas")) {
+    renderTemporadasFormulario();
+    document.getElementById("f-temporada-agregar").addEventListener("click", function () {
+      temporadasFormulario.push({ nombre: "", nota: 0 });
+      renderTemporadasFormulario();
+      const nombres = document.querySelectorAll("#f-temporadas .temporada-nombre");
+      nombres[nombres.length - 1].focus();
+    });
+  }
   const btnCitaAgregar = document.getElementById("f-cita-agregar");
   if (btnCitaAgregar) {
     btnCitaAgregar.addEventListener("click", function () {
-      citasFormulario.push("");
+      citasFormulario.push({ texto: "", pagina: "" });
       renderCitasFormulario();
-      const cajas = document.querySelectorAll("#f-citas textarea");
+      const cajas = document.querySelectorAll("#f-citas .cita-texto");
       cajas[cajas.length - 1].focus();   // listo para escribir la cita nueva
     });
   }
@@ -852,34 +1055,205 @@ function mostrarFormulario(indice) {
       document.getElementById("f-genero-agregar").click();
     }
   });
-  const btnQuitarImagen = document.getElementById("f-quitar-imagen");
-  if (btnQuitarImagen) btnQuitarImagen.addEventListener("click", quitarImagenFormulario);
+  document.getElementById("f-quitar-imagen").addEventListener("click", quitarImagenFormulario);
+
+  // Arrastrar y soltar una imagen sobre la fila de Portada.
+  const zona = document.getElementById("f-zona");
+  zona.addEventListener("dragover", function (e) {
+    if (!e.dataTransfer.types.includes("Files")) return;   // solo archivos, no tarjetas
+    e.preventDefault();               // sin esto, el navegador no deja soltar acá
+    zona.classList.add("arrastrando-encima");
+  });
+  zona.addEventListener("dragleave", function (e) {
+    if (!zona.contains(e.relatedTarget)) zona.classList.remove("arrastrando-encima");
+  });
+  zona.addEventListener("drop", function (e) {
+    e.preventDefault();               // que el navegador no abra la imagen en otra pestaña
+    zona.classList.remove("arrastrando-encima");
+    cargarImagenPortada(e.dataTransfer.files[0]);
+  });
+
+  // Link pegado: apenas dejo de escribir, intento recortarle los bordes
+  // blancos. Si se puede, la portada pasa a ser la versión recortada; si la
+  // página de origen no lo permite, queda el link tal cual y aviso.
+  let esperaLink = null;
+  document.getElementById("f-portada").addEventListener("input", function () {
+    const campo = this;
+    const link = campo.value.trim();
+    const nombre = document.getElementById("f-archivo-nombre");
+    portadaSubida = "";
+    mostrarPreviewPortada(link);
+    nombre.textContent = link ? "Imagen desde link" : "Sin imagen";
+    document.getElementById("f-quitar-imagen").hidden = !link;
+    clearTimeout(esperaLink);
+    if (!link) return;
+    esperaLink = setTimeout(function () {
+      recortarBordesBlancos(link).then(function (resultado) {
+        if (campo.value.trim() !== link) return;   // mientras tanto escribí otro link
+        if (resultado.recortada) {
+          portadaSubida = resultado.recortada;
+          mostrarPreviewPortada(portadaSubida);
+          nombre.textContent = "Imagen desde link (bordes blancos recortados)";
+        } else if (resultado.bloqueada) {
+          nombre.textContent = "Imagen desde link (esa página no deja recortarla: si tiene bordes blancos, descárgala y súbela)";
+        }
+      });
+    }, 500);
+  });
+}
+
+// Dibuja las temporadas del formulario: nombre, estrellas propias (clic
+// para ponerle nota, ver el detector de clics de la galería) y una "×"
+// para quitarla. Después actualiza las estrellas generales.
+function renderTemporadasFormulario() {
+  const cont = document.getElementById("f-temporadas");
+  cont.innerHTML = temporadasFormulario.map(function (t, i) {
+    return '<div class="temporada temporada-form">'
+      + '<input type="text" class="temporada-nombre" data-i="' + i + '" autocomplete="off" placeholder="Temporada ' + (i + 1) + '" value="' + escaparAtributo(t.nombre) + '">'
+      + '<span class="t-rating" data-i="' + i + '">' + estrellasEditablesHTML(t.nota) + '</span>'
+      + '<button type="button" class="temporada-quitar" data-i="' + i + '" title="Quitar temporada" aria-label="Quitar temporada">×</button>'
+      + '</div>';
+  }).join("");
+  cont.querySelectorAll(".temporada-nombre").forEach(function (input) {
+    input.addEventListener("input", function () {
+      temporadasFormulario[Number(input.dataset.i)].nombre = input.value;
+    });
+  });
+  cont.querySelectorAll(".temporada-quitar").forEach(function (boton) {
+    boton.addEventListener("click", function () {
+      temporadasFormulario.splice(Number(boton.dataset.i), 1);
+      renderTemporadasFormulario();
+    });
+  });
+  actualizarEstrellasPromedio();
+}
+// Si alguna temporada tiene nota, las estrellas generales pasan a ser el
+// promedio (de solo lectura, con el aviso abajo); si ninguna tiene nota,
+// vuelven a ser las de siempre, para elegir a mano.
+function actualizarEstrellasPromedio() {
+  const cont = document.getElementById("f-rating");
+  if (!cont) return;
+  const prom = promedioTemporadas(temporadasFormulario);
+  if (prom) {
+    estrellasFormulario = prom.estrellas;
+    cont.innerHTML = estrellasHTML(prom.estrellas)
+      + '<span class="nota-promedio">' + textoPromedio(prom) + '</span>';
+  } else {
+    cont.innerHTML = estrellasEditablesHTML(estrellasFormulario);
+  }
 }
 
 // Borra la portada actual del formulario (subida o por link), sin tocar
 // el resto de los datos; recién se guarda de verdad al apretar "Guardar".
 function quitarImagenFormulario() {
   portadaSubida = "";
-  document.getElementById("f-preview").innerHTML = "";
+  mostrarPreviewPortada("");
   document.getElementById("f-portada").value = "";
   document.getElementById("f-archivo").value = "";
   document.getElementById("f-archivo-nombre").textContent = "Sin imagen";
-  document.getElementById("f-quitar-imagen").remove();
+  document.getElementById("f-quitar-imagen").hidden = true;
 }
 
-// Lee la imagen elegida y la convierte en texto (base64) para poder
-// mandarla al backend igual que cualquier otro campo de texto.
+// Muestra (o borra, con "") la vista previa de la portada en el formulario.
+function mostrarPreviewPortada(src) {
+  document.getElementById("f-preview").innerHTML = src
+    ? '<div class="preview-imagen"><img src="' + escaparAtributo(src) + '" alt=""></div>'
+    : "";
+}
+
+// Se dispara al elegir un archivo con el selector.
 function leerArchivo(e) {
-  const archivo = e.target.files[0];        // el archivo que elegí
-  if (!archivo) return;
+  cargarImagenPortada(e.target.files[0]);
+}
+
+// Lee la imagen (elegida o arrastrada) y la convierte en texto (base64)
+// para poder mandarla al backend igual que cualquier otro campo de texto.
+// Antes de usarla, le recorta los bordes blancos si los tiene.
+function cargarImagenPortada(archivo) {
+  if (!archivo || archivo.type.indexOf("image/") !== 0) return;   // solo imágenes
   const lector = new FileReader();          // el "lector de archivos" del navegador
   lector.onload = function () {             // cuando termina de leer...
-    portadaSubida = lector.result;          // guardo la imagen convertida en texto
-    document.getElementById("f-preview").innerHTML =
-      '<div class="preview-imagen"><img src="' + portadaSubida + '"></div>';
-    document.getElementById("f-archivo-nombre").textContent = archivo.name;
+    recortarBordesBlancos(lector.result).then(function (resultado) {
+      portadaSubida = resultado.recortada || lector.result;   // la imagen convertida en texto
+      mostrarPreviewPortada(portadaSubida);
+      document.getElementById("f-archivo-nombre").textContent = archivo.name + (resultado.recortada ? " (bordes blancos recortados)" : "");
+      document.getElementById("f-portada").value = "";   // la imagen subida manda sobre el link
+      document.getElementById("f-quitar-imagen").hidden = false;
+    });
   };
   lector.readAsDataURL(archivo);            // dispara la lectura (es asíncrona)
+}
+
+// Recorta el fondo blanco (o transparente) que rodea una imagen: muchas
+// portadas de tiendas son "fotos de producto", con el libro sobre fondo
+// blanco, y ese blanco quedaba como parte de la tapa (se perdía la forma
+// del libro). Dibuja la imagen en un <canvas>, busca dónde empieza y
+// termina lo que NO es blanco, y devuelve esa parte como imagen nueva (en
+// base64, igual que una subida). Devuelve una promesa con:
+//   { recortada: "data:image/jpeg..." }  -> había bordes y se recortaron
+//   { bloqueada: true }  -> la página de origen no deja leer su imagen
+//   {}                   -> no tenía bordes blancos, o no cargó
+function recortarBordesBlancos(src) {
+  return new Promise(function (resolve) {
+    const img = new Image();
+    // Para links de otras páginas hay que pedir permiso para leer los
+    // píxeles; si la página no lo da, getImageData falla (ver más abajo).
+    if (src.indexOf("data:") !== 0) img.crossOrigin = "anonymous";
+    img.onerror = function () { resolve(src.indexOf("data:") !== 0 ? { bloqueada: true } : {}); };
+    img.onload = function () {
+      // Máximo 1000px de lado: suficiente para una portada, y así la
+      // imagen guardada no pesa de más.
+      const escala = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const ancho = Math.round(img.naturalWidth * escala);
+      const alto = Math.round(img.naturalHeight * escala);
+      const lienzo = document.createElement("canvas");
+      lienzo.width = ancho;
+      lienzo.height = alto;
+      const ctx = lienzo.getContext("2d");
+      ctx.drawImage(img, 0, 0, ancho, alto);
+      let pixeles;
+      try {
+        pixeles = ctx.getImageData(0, 0, ancho, alto).data;
+      } catch (e) {
+        resolve({ bloqueada: true });   // la página de origen no da permiso
+        return;
+      }
+      // ¿Este píxel es "fondo"? (casi blanco, o casi transparente)
+      function esFondo(i) {
+        return pixeles[i + 3] < 20 || (pixeles[i] > 232 && pixeles[i + 1] > 232 && pixeles[i + 2] > 232);
+      }
+      // Una fila/columna cuenta como "contenido" si más del 2% de sus
+      // píxeles no son fondo (así una sombrita suelta no la salva).
+      function filaTieneContenido(y) {
+        let n = 0;
+        for (let x = 0; x < ancho; x++) if (!esFondo((y * ancho + x) * 4)) n++;
+        return n > ancho * 0.02;
+      }
+      function columnaTieneContenido(x) {
+        let n = 0;
+        for (let y = 0; y < alto; y++) if (!esFondo((y * ancho + x) * 4)) n++;
+        return n > alto * 0.02;
+      }
+      let arriba = 0, abajo = alto - 1, izq = 0, der = ancho - 1;
+      while (arriba < abajo && !filaTieneContenido(arriba)) arriba++;
+      while (abajo > arriba && !filaTieneContenido(abajo)) abajo--;
+      while (izq < der && !columnaTieneContenido(izq)) izq++;
+      while (der > izq && !columnaTieneContenido(der)) der--;
+      const nuevoAncho = der - izq + 1;
+      const nuevoAlto = abajo - arriba + 1;
+      // Si casi no hay borde (menos de 2%), o si el recorte dejaría casi
+      // nada (una imagen casi toda blanca), no toco nada.
+      const sobra = nuevoAncho < ancho * 0.98 || nuevoAlto < alto * 0.98;
+      const razonable = nuevoAncho > ancho * 0.3 && nuevoAlto > alto * 0.3;
+      if (!sobra || !razonable) { resolve({}); return; }
+      const recorte = document.createElement("canvas");
+      recorte.width = nuevoAncho;
+      recorte.height = nuevoAlto;
+      recorte.getContext("2d").drawImage(lienzo, izq, arriba, nuevoAncho, nuevoAlto, 0, 0, nuevoAncho, nuevoAlto);
+      resolve({ recortada: recorte.toDataURL("image/jpeg", 0.9) });
+    };
+    img.src = src;
+  });
 }
 
 // Junta todo lo del formulario, lo manda al backend (crear o editar según
@@ -897,14 +1271,21 @@ async function guardarPelicula() {
   // un bloque de código distinto para cada una.
   const detallesForm = {};
   camposExtraDe(categoriaActual).forEach(function (campo) {
+    if (campo.tipo === "temporadas") {
+      // Lista de temporadas; las que quedaron sin nombre: "Temporada N".
+      detallesForm.temporadas = temporadasFormulario.map(function (t, i) {
+        return { nombre: t.nombre.trim() || ("Temporada " + (i + 1)), nota: t.nota };
+      });
+      return;
+    }
     const el = document.getElementById("f-" + campo.id);
     detallesForm[campo.id] = el ? el.value.trim() : "";
   });
   // Las citas van también dentro de "detalles" (sin las que quedaron vacías).
   if (usaCitas(categoriaActual)) {
     detallesForm.citas = citasFormulario
-      .map(function (c) { return c.trim(); })
-      .filter(function (c) { return c !== ""; });
+      .map(function (c) { return { texto: c.texto.trim(), pagina: c.pagina.trim() }; })
+      .filter(function (c) { return c.texto !== ""; });
   }
   // El campo "f-fechaVista" a veces ni siquiera existe en el HTML (si esta
   // categoría tiene "null" en etiquetaFechaVista) - por eso el chequeo
@@ -993,6 +1374,15 @@ galeria.addEventListener("click", async function (e) {
       estrellasFormulario = parseFloat(media.dataset.val);
       contenedorForm.innerHTML = estrellasEditablesHTML(estrellasFormulario);
     }
+    // ¿Estrellas de una temporada? -> su nota, y se recalcula el promedio.
+    const contenedorTemp = media.closest(".t-rating");
+    if (contenedorTemp) {
+      const t = temporadasFormulario[Number(contenedorTemp.dataset.i)];
+      const valor = parseFloat(media.dataset.val);
+      t.nota = (t.nota === valor) ? 0 : valor;   // clic en la misma nota = la borra
+      contenedorTemp.innerHTML = estrellasEditablesHTML(t.nota);
+      actualizarEstrellasPromedio();
+    }
     return;
   }
   // ¿clic en la "×" de una etiqueta? -> la borra del todo (con confirmación)
@@ -1044,7 +1434,11 @@ galeria.addEventListener("click", async function (e) {
   // ¿clic en una tarjeta? -> abre su ficha (el clic en el iconito de mover
   // la portada nunca llega hasta acá: corta su propia propagación)
   const card = e.target.closest(".card");
-  if (card) { mostrarFicha(parseInt(card.dataset.index)); return; }
+  if (card) {
+    posicionGaleria = contenido.scrollTop;   // para volver a esta misma altura al salir de la ficha
+    mostrarFicha(parseInt(card.dataset.index));
+    return;
+  }
 });
 
 // ===== ARRASTRAR Y SOLTAR TARJETAS (reordenar la grilla) =====
@@ -1113,6 +1507,7 @@ galeria.addEventListener("drop", async function (e) {
         body: JSON.stringify(entrada)
       });
     }
+    posicionGaleria = contenido.scrollTop;   // que reordenar no me mande de vuelta arriba
     await mostrarGaleria();
   }
   indiceArrastrado = null;
@@ -1215,11 +1610,81 @@ function abrirAvisoSecreto() {
   overlay.querySelector("#aviso-ver-mas").focus();
 }
 
+// ===== INICIO DE SESIÓN SIMULADO =====
+// Se ve una vez al cargar la página: el usuario se "tipea" letra por
+// letra, la clave aparece en puntitos, y al final se "aprieta" Entrar y la
+// pantalla se va. Es solo decoración (no revisa ninguna clave). Un clic en
+// cualquier parte la salta.
+function mostrarArranque() {
+  const pantalla = document.getElementById("pantalla-arranque");
+  if (!pantalla) return;
+  const textoUsuario = "@" + USUARIO.usuario;
+  const cantidadPuntosClave = 10;
+  const elUsuario = document.getElementById("login-usuario");
+  const elClave = document.getElementById("login-clave");
+  const boton = document.getElementById("login-boton");
+  document.getElementById("login-avatar").innerHTML = avatarHTML("avatar-grande");
+  // El nombre va en su propia línea y sin cortarse ("José / Tomás" se veía raro).
+  document.getElementById("login-titulo").innerHTML = "Hola de nuevo,<br><span class=\"login-nombre\">" + escaparHTML(USUARIO.nombre) + "</span>";
+
+  let terminado = false;
+  const esperas = [];   // los setTimeout pendientes, para cortarlos si se salta
+  function despues(fn, ms) { esperas.push(setTimeout(fn, ms)); }
+
+  function terminar() {
+    if (terminado) return;
+    terminado = true;
+    esperas.forEach(clearTimeout);
+    pantalla.classList.add("oculta");
+    setTimeout(function () { pantalla.remove(); }, 450);
+  }
+  pantalla.addEventListener("click", terminar);   // saltar en cualquier momento
+
+  // Paso 1: el usuario, una letra a la vez.
+  let i = 0;
+  function tipearUsuario() {
+    if (i >= textoUsuario.length) {
+      elUsuario.classList.remove("activo");
+      despues(tipearClave, 300);
+      return;
+    }
+    elUsuario.textContent += textoUsuario[i];
+    i++;
+    despues(tipearUsuario, 90);
+  }
+  // Paso 2: la clave, en puntitos, más espaciados.
+  function tipearClave() {
+    elClave.classList.add("activo");
+    let j = 0;
+    function siguientePunto() {
+      if (j >= cantidadPuntosClave) {
+        elClave.classList.remove("activo");
+        despues(presionarBoton, 350);
+        return;
+      }
+      elClave.textContent += "•";
+      j++;
+      despues(siguientePunto, 150);
+    }
+    siguientePunto();
+  }
+  // Paso 3: "aprieto" Entrar (mismo gesto que un .btn-retro al clic) y cierro.
+  function presionarBoton() {
+    boton.classList.add("presionado");
+    despues(terminar, 380);
+  }
+
+  elUsuario.classList.add("activo");
+  despues(tipearUsuario, 600);   // pausa breve mientras la ventanita aparece
+}
+
 // ===== ARRANQUE =====
 // Tiene que ser async porque cargarGeneros() usa fetch/await: necesito
 // esperar a tener los géneros ANTES de dibujar cualquier ficha o formulario
 // que los use (si no, generosDisponibles estaría vacío la primera vez).
 async function iniciar() {
+  mostrarArranque();
+  pintarUsuario();
   construirSidebar();
   // La página arranca con el archivador cerrado: no se abre ninguna
   // categoría hasta que se haga clic en una carpeta (abrirCategoria ya se

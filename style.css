@@ -106,9 +106,9 @@ body {
 }
 
 /* ---------- VENTANA = la carpeta grande ----------
-   La pestaña de arriba ("ARCHIVADOR // BITÁCORA") es un ::before que
-   sobresale por encima del borde; por eso .ventana no lleva overflow:hidden
-   y el recorte lo hace .cuerpo. */
+   La pestaña de arriba (la del usuario, .usuario) sobresale por encima del
+   borde; por eso .ventana no lleva overflow:hidden y el recorte lo hace
+   .cuerpo. */
 .ventana {
   position: relative;
   width: 70%;              /* la ventana ocupa el 70% del ancho de la pantalla */
@@ -117,25 +117,10 @@ body {
   height: 86vh;
   background: var(--papel);
   border: var(--borde);
-  border-radius: 0 var(--radio) var(--radio) var(--radio);
+  border-radius: 0 var(--radio) var(--radio) var(--radio);   /* recta arriba a la izquierda: ahí se apoya la pestaña */
   box-shadow: 12px 12px 0 var(--tinta);
   display: flex;
   flex-direction: column;
-}
-.ventana::before {
-  content: "ARCHIVADOR";
-  position: absolute;
-  left: -3px;
-  bottom: 100%;
-  padding: 4px 16px 3px;
-  background: var(--papel);
-  border: var(--borde);
-  border-bottom: none;
-  border-radius: var(--radio) var(--radio) 0 0;
-  font-family: var(--fuente-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
 }
 
 /* Barra de título: franja negra tipo etiqueta de archivo. */
@@ -146,9 +131,12 @@ body {
   background: var(--tinta);
   color: var(--papel-claro);
   flex: none;
+  border-radius: 0 3px 0 0;   /* sigue la esquina redondeada de la ventana */
 }
-.botones { display: flex; gap: 7px; width: 90px; }
-.espacio { width: 90px; }
+/* Los dos costados de la barra miden lo mismo (flex: 1), así el título
+   queda siempre al centro aunque a la derecha esté el usuario. */
+.botones { display: flex; gap: 7px; flex: 1; min-width: 0; }
+.espacio { flex: 1; min-width: 0; }
 .punto {
   width: 14px; height: 14px;
   border: 2px solid var(--papel-claro);
@@ -157,7 +145,7 @@ body {
 }
 .punto.llena { background: var(--acento); border-color: var(--acento); }
 .titulo {
-  flex: 1; text-align: center;
+  flex: none; text-align: center;
   font-family: var(--fuente-mono);
   font-weight: 700; font-size: 14px; letter-spacing: 3px;
 }
@@ -814,6 +802,72 @@ body {
   line-height: 1.55;
 }
 
+/* ---------- TEMPORADAS (series) ----------
+   Cada temporada es una tirita de papel con borde negro: nombre a la
+   izquierda, sus estrellas a la derecha. */
+.temporadas-lista { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; }
+.temporada {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 10px;
+  background: var(--papel);
+  border: 2px solid var(--tinta);
+  border-left: 6px solid var(--acento);
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 var(--tinta);
+  font-size: 14px;
+}
+.temporada-nombre { font-weight: 700; min-width: 0; }
+.temporada .estrellas-cont { font-size: 17px; flex: none; }
+.temporada-sin-nota {
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  opacity: 0.65;
+}
+.temporadas-lista:empty { display: none; }
+/* En el formulario: input del nombre + estrellas + × */
+.temporada-form { padding: 4px 6px 4px 4px; }
+.formulario .temporada-form .temporada-nombre { flex: 1; font-weight: 700; }
+.t-rating .estrellas-cont { font-size: 20px; }
+.temporada-quitar {
+  flex: none;
+  width: 26px; height: 26px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--tinta);
+  background: var(--papel-claro);
+  border: 2px solid var(--tinta);
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 var(--tinta);
+}
+.temporada-quitar:hover { background: var(--rojo); color: var(--papel-claro); }
+.temporada-quitar:active { box-shadow: none; transform: translate(2px, 2px); }
+#f-temporada-agregar { margin-top: 8px; }
+
+/* "4,5 · promedio de 2 temporadas", bajo las estrellas generales. */
+.nota-promedio {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 8px;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--acento);
+  border: 2px solid var(--tinta);
+}
+/* Tarjeta de series: "38 capítulos · 2 temporadas · Netflix". */
+.card-resumen {
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
 /* ---------- CITAS (libros) ----------
    En la ficha: cada cita es una tarjetita con comillas grandes. */
 .ficha-citas { display: flex; flex-direction: column; gap: 14px; }
@@ -842,6 +896,20 @@ body {
   line-height: 1;
   font-style: normal;
 }
+.ficha-cita blockquote { margin: 0; }
+/* La página va abajo, como una etiquetita de archivo. */
+.ficha-cita figcaption {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 1px 7px;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-style: normal;
+  white-space: nowrap;
+  background: var(--papel);
+  border: 2px solid var(--tinta);
+}
 /* En el formulario: una caja por cita con su ✕ al lado. */
 .citas-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .citas-vacio {
@@ -851,7 +919,32 @@ body {
   opacity: 0.7;
 }
 .cita-form { display: flex; gap: 8px; align-items: flex-start; }
-.cita-form textarea { flex: 1; border-left: 4px solid var(--acento) !important; }
+.cita-form-cuerpo { flex: 1; min-width: 0; }
+/* El texto de la cita: en itálica como en la ficha, y sin manija para
+   estirarlo (crece solo al escribir, ver ajustarAlto() en script.js). */
+.formulario textarea.cita-texto {
+  border-left: 4px solid var(--acento) !important;
+  font-style: italic;
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+}
+.cita-pagina-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+.formulario .cita-pagina-label input.cita-pagina {
+  display: inline-block;
+  width: 72px;
+  padding: 2px 6px;
+  font-size: 13px;
+  border-color: rgba(17,17,17,0.35);
+}
 .cita-quitar {
   flex: none;
   width: 28px; height: 28px;
@@ -1073,7 +1166,37 @@ body {
 .etiqueta-nueva input { flex: 1; }
 
 /* ---------- BOTONCITO DE CORAZÓN (barra de título) ---------- */
-.espacio { display: flex; justify-content: flex-end; }
+.espacio { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+
+/* ---------- USUARIO: pestaña de carpeta arriba a la izquierda ----------
+   La única pestaña de la ventana grande: mismo papel, borde y letra que
+   las demás pestañas de carpeta. Como la etiqueta con el nombre del dueño
+   en un archivador. */
+.usuario {
+  position: absolute;
+  left: -3px;
+  bottom: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 60%;
+  padding: 2px 14px 2px 3px;
+  background: var(--papel);
+  border: var(--borde);
+  border-bottom: none;
+  border-radius: var(--radio) var(--radio) 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  white-space: nowrap;
+}
+.usuario .avatar { width: 19px; height: 19px; border-width: 2px; }
+.usuario .avatar-inicial { font-size: 11px; }
+.usuario-textos { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; }
+.usuario-nombre { text-transform: uppercase; }
+.usuario-arroba { letter-spacing: 0.5px; opacity: 0.6; }
+.usuario-arroba::before { content: "// "; }
 .btn-corazon {
   width: 24px; height: 24px;
   padding: 0;
@@ -1222,6 +1345,327 @@ body {
   .aviso-ventana, .aviso-mensaje, .aviso-corazon, .btn-corazon svg, .btn-corazon:hover svg { animation: none; }
 }
 
+/* ---------- LIBROS: las tarjetas son puro libro ----------
+   marcarCategoriaActiva() (script.js) le pone al <body> data-cat="libros".
+   Cada tarjeta es SOLO el libro (sin cuadro de datos abajo): tapa vertical
+   (2:3) con borde de tinta, lomo dibujado encima a la izquierda, tres hojas
+   color papel asomando por el costado y abajo (box-shadow en capas, con su
+   línea de tinta) y la sombra dura negra de siempre. Arriba, la pestaña
+   "FILE_01 //" como en las demás categorías. La ficha usa la misma tapa. */
+body[data-cat="libros"] {
+  --hojas:
+    4px 4px 0 -2px var(--papel-claro),
+    4px 4px 0 0 var(--tinta),
+    8px 8px 0 -2px var(--papel),
+    8px 8px 0 0 var(--tinta),
+    12px 12px 0 -2px var(--papel-claro),
+    12px 12px 0 0 var(--tinta);
+}
+.portada-titulo { display: none; }   /* el título "impreso" solo se usa en libros */
+
+body[data-cat="libros"] .grid-cards {
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 58px 34px;              /* arriba de cada libro va su pestaña FILE_ */
+  margin-top: 46px;
+}
+/* La tarjeta deja de ser una caja: queda el puro libro. */
+body[data-cat="libros"] .card {
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  transition: transform 0.3s cubic-bezier(.34, 1.56, .64, 1);
+}
+body[data-cat="libros"] .card::before { display: none; }   /* la pestaña FILE_ va pegada a la tapa */
+body[data-cat="libros"] .card .card-info { display: none; } /* título, autor, etc. quedan para la ficha */
+/* Al pasar el mouse el libro se levanta y su sombra se aleja un poco. */
+body[data-cat="libros"] .card:hover { transform: translateY(-8px); box-shadow: none; }
+body[data-cat="libros"] .card:active { transform: translateY(-2px); box-shadow: none; }
+
+/* La tapa (en la grilla y en la ficha). La imagen la cubre entera. */
+body[data-cat="libros"] .card .portada,
+body[data-cat="libros"] .ficha-portada {
+  aspect-ratio: 2 / 3;
+  margin-right: 20px;            /* lugar para las hojas y la sombra */
+  border: var(--borde);
+  border-radius: 3px 10px 10px 3px;   /* lomo recto, tapa con esquinas */
+  background-color: var(--acento);
+  box-shadow: var(--hojas), 19px 19px 0 0 var(--tinta);
+  transition: box-shadow 0.3s;
+}
+body[data-cat="libros"] .card:hover .portada { box-shadow: var(--hojas), 24px 26px 0 0 var(--tinta); }
+/* Sin foto: tapa naranja con el punteado suave del blog. */
+body[data-cat="libros"] .card .portada:not([style]),
+body[data-cat="libros"] .ficha-portada:not([style]) {
+  background-image: radial-gradient(rgba(17,17,17,0.22) 1.1px, transparent 1.3px);
+  background-size: 7px 7px;
+}
+/* El lomo, dibujado ENCIMA de la imagen (así se ve el libro aunque la tapa
+   sea oscura): franja sombreada a la izquierda, sin brillo ni línea. */
+body[data-cat="libros"] .card .portada::before,
+body[data-cat="libros"] .ficha-portada::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 20px;
+  border-radius: 1px 0 0 1px;
+  background: linear-gradient(90deg,
+    rgba(17,17,17,0.45) 0%,
+    rgba(17,17,17,0.20) 45%,
+    rgba(17,17,17,0.10) 100%);
+  pointer-events: none;
+}
+body[data-cat="libros"] .portada-mover { z-index: 2; }
+/* La pestaña "FILE_01 //": un rectángulo horizontal apoyado sobre el borde
+   de arriba de la tapa (va dentro de la portada, así sube con el libro). */
+body[data-cat="libros"] .card .portada::after {
+  content: "FILE_" attr(data-file) " //";
+  position: absolute;
+  left: -3px;
+  bottom: calc(100% + 3px);
+  padding: 3px 12px 2px;
+  background: var(--acento);
+  border: var(--borde);
+  border-bottom: none;
+  border-radius: var(--radio) var(--radio) 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Sin foto: el título "impreso" en la tapa. */
+body[data-cat="libros"] .portada-titulo {
+  position: absolute;
+  inset: 12% 10% auto 22%;
+  display: block;
+  font-family: var(--fuente-titulo);
+  font-size: 16px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: var(--tinta);
+  hyphens: auto;               /* si una palabra no cabe, se corta con guion */
+  overflow-wrap: break-word;
+}
+body[data-cat="libros"] .ficha-portada .portada-titulo { font-size: 30px; }
+
+/* En la ficha: la misma tapa, parada a la izquierda (no el banner ancho). */
+body[data-cat="libros"] .ficha-portada {
+  width: min(240px, 60%);
+  margin-top: 22px;
+  margin-bottom: 10px;
+}
+
+/* ---------- FORMULARIO: soltar una imagen sobre la fila de Portada ---------- */
+.zona-portada { position: relative; }
+.nombre-archivo-ayuda {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  opacity: 0.6;
+}
+.zona-portada-aviso { display: none; }
+.zona-portada.arrastrando-encima .zona-portada-aviso {
+  position: absolute;
+  inset: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--acento);
+  border: 3px dashed var(--tinta);
+  border-radius: var(--radio);
+  font-family: var(--fuente-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  pointer-events: none;
+}
+
+/* ---------- AVATAR (foto de perfil, con la inicial de respaldo) ----------
+   La inicial queda debajo de la foto: si la foto no carga, script.js la
+   saca y se ve la inicial sobre el rosa. */
+.avatar {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px; height: 34px;
+  border: 2px solid var(--tinta);
+  border-radius: 3px;          /* cuadrito, como una foto carnet engrapada */
+  background: var(--c-rosa);
+  overflow: hidden;
+}
+.avatar-inicial {
+  font-family: var(--fuente-titulo);
+  font-size: 16px;
+  line-height: 1;
+  color: var(--tinta);
+}
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+.avatar-grande {
+  width: 92px; height: 92px;
+  border-width: 3px;
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+.avatar-grande .avatar-inicial { font-size: 44px; }
+
+/* ---------- INICIO DE SESIÓN SIMULADO ----------
+   Tapa toda la página con el mismo fondo amarillo cuadriculado; al centro,
+   una ventanita como las de alerta (barra negra, papel, sombra dura). Se le
+   agrega .oculta para irse con un fundido (ver mostrarArranque()). */
+.pantalla-arranque {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: var(--fondo);
+  background-image:
+    linear-gradient(rgba(17,17,17,0.12) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(17,17,17,0.12) 2px, transparent 2px);
+  background-size: 32px 32px;
+  cursor: var(--cursor-flecha), pointer;
+  transition: opacity 0.45s ease;
+}
+.pantalla-arranque.oculta { opacity: 0; pointer-events: none; }
+.pantalla-arranque.oculta .login-ventana { transform: scale(0.92) translateY(10px); }
+.login-ventana {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-radius: 0 var(--radio) var(--radio) var(--radio);
+  box-shadow: 12px 12px 0 var(--tinta);
+  animation: aviso-aparece 0.45s cubic-bezier(.34, 1.56, .64, 1);
+  transition: transform 0.45s ease;
+}
+.login-ventana::before {   /* pestaña de carpeta, como la de la ventana grande */
+  content: "ACCESO";
+  position: absolute;
+  left: -3px;
+  bottom: 100%;
+  padding: 4px 16px 3px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-bottom: none;
+  border-radius: var(--radio) var(--radio) 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+.login-barra {
+  display: flex;
+  align-items: center;
+  padding: 9px 12px;
+  background: var(--tinta);
+  color: var(--papel-claro);
+}
+.login-barra .botones { width: 60px; gap: 6px; }
+.login-barra .punto { width: 12px; height: 12px; }
+.login-barra .punto.llena { background: var(--c-rosa); border-color: var(--c-rosa); }
+.login-barra-titulo {
+  flex: 1;
+  text-align: center;
+  font-family: var(--fuente-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+.login-barra-espacio { width: 60px; }
+.login-cuerpo {
+  padding: 26px 26px 18px;
+  text-align: center;
+  background-image: radial-gradient(rgba(17,17,17,0.10) 1.1px, transparent 1.3px);
+  background-size: 12px 12px;
+}
+.login-avatar { display: flex; justify-content: center; margin-bottom: 16px; }
+.login-titulo {
+  margin: 0 0 6px;
+  font-family: var(--fuente-titulo);
+  font-size: 22px;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+.login-nombre { white-space: nowrap; }
+.login-sub {
+  margin: 0 0 18px;
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+}
+.login-etiqueta {
+  margin: 0 0 4px;
+  text-align: left;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+/* Los "campos" no son inputs de verdad: script.js les va agregando el
+   texto letra por letra. Siempre una sola línea y del mismo alto. */
+.login-campo {
+  height: 42px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  text-align: left;
+  font-family: var(--fuente-mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  background: var(--papel);
+  border: var(--borde);
+  border-radius: 3px;
+}
+.login-campo.activo { background: #fff; box-shadow: var(--sombra-chica); }
+.login-campo.activo::after {   /* cursor de bloque que parpadea */
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--tinta);
+  animation: parpadeo 0.9s steps(1) infinite;
+}
+@keyframes parpadeo { 50% { opacity: 0; } }
+.login-boton {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 14px;
+  background: var(--c-rosa);
+  font-family: var(--fuente-mono);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  pointer-events: none;   /* lo "aprieta" script.js, no la persona */
+}
+.login-boton.presionado { transform: translate(3px, 3px); box-shadow: none; }
+.login-hint {
+  margin: 12px 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-ventana, .login-campo.activo::after { animation: none; }
+}
+
 /* ---------- PANTALLAS CHICAS ----------
    Archivador cerrado: las carpetas se apilan hacia abajo (acostadas, con
    el nombre en horizontal). Abierta: la fila de pestañas se desliza. */
@@ -1286,4 +1730,6 @@ body {
   .propiedad { flex-wrap: wrap; }
   .propiedad-label { flex-basis: auto; flex: 1; }
   .propiedad-valor { flex-basis: 100%; }
+  /* En pantallas chicas, la pestaña del usuario muestra solo foto y nombre. */
+  .usuario-arroba { display: none; }
 }
