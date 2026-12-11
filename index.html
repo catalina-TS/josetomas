@@ -16,13 +16,14 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Archivo.exe">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
-  <!-- Pantalla de arranque: simula un inicio de sesión (es decorativa, no
-       es seguridad de verdad). El usuario se "tipea" letra por letra, la
-       clave aparece en puntitos y después se aprieta "Entrar" solo. Lo
-       maneja mostrarArranque() en script.js. Un clic la salta. -->
+  <!-- Pantalla de inicio de sesión: pide la clave en cada visita (se guarda
+       solo en sessionStorage, así que recargar la misma pestaña no la vuelve
+       a pedir). El usuario se "tipea" solo, de adorno; la clave es un campo
+       de verdad que se comprueba con el backend. "Solo quiero mirar" entra
+       en modo solo lectura. Lo maneja mostrarArranque() en script.js. -->
   <div class="pantalla-arranque" id="pantalla-arranque">
     <div class="login-ventana">
       <div class="login-barra">
@@ -30,18 +31,20 @@
         <span class="login-barra-titulo">LOGIN.EXE</span>
         <span class="login-barra-espacio"></span>
       </div>
-      <div class="login-cuerpo">
-        <!-- La foto y el saludo los llena pintarUsuario() en script.js. -->
+      <form class="login-cuerpo" id="login-form" novalidate>
+        <!-- La foto y el saludo los llena mostrarArranque() en script.js. -->
         <div class="login-avatar" id="login-avatar"></div>
         <p class="login-titulo" id="login-titulo">Hola de nuevo</p>
         <p class="login-sub">// ingresa para abrir tu archivo</p>
         <p class="login-etiqueta">Usuario</p>
         <div class="login-campo" id="login-usuario"></div>
-        <p class="login-etiqueta">Clave</p>
-        <div class="login-campo" id="login-clave"></div>
-        <button class="btn-retro login-boton" id="login-boton" tabindex="-1">Entrar →</button>
-        <p class="login-hint">(clic para saltar)</p>
-      </div>
+        <label class="login-etiqueta" for="login-clave">Clave</label>
+        <!-- new-password: que el navegador no la rellene solo. -->
+        <input class="login-campo login-input" id="login-clave" type="password" autocomplete="new-password" spellcheck="false">
+        <p class="login-error" id="login-error" role="alert"></p>
+        <button class="btn-retro login-boton" id="login-boton" type="submit">Entrar →</button>
+        <button class="login-mirar" id="login-mirar" type="button">Solo quiero mirar →</button>
+      </form>
     </div>
   </div>
 
@@ -96,6 +99,6 @@
   <!-- script.js se conecta a mi backend (bit-cora-backend, en localhost:3000
        mientras desarrollo) para guardar y leer las entradas - ya NO usa
        localStorage. Necesita que "node index.js" esté corriendo para funcionar. -->
-  <script src="script.js?v=12"></script>
+  <script src="script.js?v=14"></script>
 </body>
 </html>

@@ -213,6 +213,92 @@ function etiquetaFechaVistaDe(categoria) {
 // mi servidor Express (bit-cora-backend). Todo se pide/guarda con fetch(),
 // nunca con localStorage. Así puedo entrar desde cualquier compu y ver lo mismo.
 
+// ===== CLAVE Y CONVERSACIÓN CON EL BACKEND =====
+// Leer es público; escribir (crear, editar, borrar, reordenar) exige la
+// clave, que va en el encabezado "x-clave". La clave se escribe en la
+// pantalla de inicio de sesión y se guarda en sessionStorage (dura lo que
+// dura la pestaña: recargar no la vuelve a pedir, cerrar la pestaña sí).
+// NUNCA en localStorage, que queda guardado para siempre en el navegador.
+const CLAVE_SESION = "archivo-clave";
+let claveAdmin = sessionStorage.getItem(CLAVE_SESION) || "";
+
+// ¿Puedo escribir? (sin clave = modo solo lectura)
+function puedeEscribir() { return claveAdmin !== ""; }
+
+// En modo solo lectura, el <body> lleva la clase "solo-lectura" y el CSS
+// esconde agregar, editar, eliminar y el iconito de mover portadas.
+function aplicarModo() {
+  document.body.classList.toggle("solo-lectura", !puedeEscribir());
+}
+
+// Error que ya se le avisó a la persona (para no avisar dos veces).
+function errorAvisado(mensaje) {
+  const err = new Error(mensaje);
+  err.avisado = true;
+  return err;
+}
+
+// TODAS las escrituras pasan por acá: agrega la clave y maneja los errores
+// con un aviso visible. Si algo falla, además "lanza" el error, para que
+// quien la llamó se detenga (y no siga como si se hubiera guardado).
+async function escribir(ruta, metodo, cuerpo) {
+  const opciones = { method: metodo, headers: { "x-clave": claveAdmin } };
+  if (cuerpo !== undefined) {
+    opciones.headers["Content-Type"] = "application/json";
+    opciones.body = JSON.stringify(cuerpo);
+  }
+  let respuesta;
+  try {
+    respuesta = await fetch(API_URL + ruta, opciones);
+  } catch (e) {
+    mostrarAviso("No pude conectar con el servidor: no se guardó nada.");
+    throw errorAvisado("sin conexión");
+  }
+  if (respuesta.status === 401) {
+    // La clave guardada ya no sirve (la cambiaron en el servidor): la
+    // olvido y paso a solo lectura; al recargar, la vuelve a pedir.
+    claveAdmin = "";
+    sessionStorage.removeItem(CLAVE_SESION);
+    aplicarModo();
+    mostrarAviso("Clave incorrecta: no se guardó nada. Recarga la página para escribirla de nuevo.");
+    throw errorAvisado("clave incorrecta");
+  }
+  if (!respuesta.ok) {
+    mostrarAviso("El servidor no pudo guardar el cambio (error " + respuesta.status + ").");
+    throw errorAvisado("error " + respuesta.status);
+  }
+  return respuesta;
+}
+
+// Las lecturas: si el servidor no responde o responde con error, lanza un
+// error (lo atrapa quien muestra la pantalla de "No pude traer los datos").
+async function leer(ruta) {
+  const respuesta = await fetch(API_URL + ruta);
+  if (!respuesta.ok) throw new Error("error " + respuesta.status);
+  return respuesta.json();
+}
+
+// Aviso flotante abajo de la pantalla, que se va solo a los 5 segundos.
+function mostrarAviso(texto) {
+  const viejo = document.querySelector(".aviso-flotante");
+  if (viejo) viejo.remove();
+  const aviso = document.createElement("div");
+  aviso.className = "aviso-flotante";
+  aviso.setAttribute("role", "alert");
+  aviso.textContent = texto;
+  document.body.appendChild(aviso);
+  setTimeout(function () { aviso.classList.add("saliendo"); }, 4600);
+  setTimeout(function () { aviso.remove(); }, 5000);
+}
+
+// Lo que se ve en la galería cuando el servidor no respondió al cargar.
+function errorDeCargaHTML() {
+  return '<div class="error-carga">'
+    + '<p class="vacio">No pude traer los datos… El servidor no respondió (a veces tarda en despertar).</p>'
+    + '<button class="btn-retro" id="btn-reintentar">Reintentar</button>'
+    + '</div>';
+}
+
 // Busca una etiqueta de género por nombre (sin importar mayúsculas) en la
 // lista que YA traje del backend (generosDisponibles). Si no existe, la creo
 // en el backend con el siguiente color de la paleta, y la agrego a mi copia
@@ -222,13 +308,10 @@ async function obtenerOCrearGenero(nombre) {
   if (!limpio) return null;
   let tag = generosDisponibles.find(function (g) { return g.nombre.toLowerCase() === limpio.toLowerCase(); });
   if (!tag) {
-    const respuesta = await fetch(API_URL + "/generos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // "categoria" es la que hace que esta etiqueta quede propia de acá -
-      // el mismo nombre creado en otra categoría sería una fila aparte.
-      body: JSON.stringify({ nombre: limpio, color: paletaEtiquetas[generosDisponibles.length % paletaEtiquetas.length], categoria: categoriaActual })
-    });
+    // "categoria" es la que hace que esta etiqueta quede propia de acá -
+    // el mismo nombre creado en otra categoría sería una fila aparte.
+    const respuesta = await escribir("/generos", "POST",
+      { nombre: limpio, color: paletaEtiquetas[generosDisponibles.length % paletaEtiquetas.length], categoria: categoriaActual });
     tag = await respuesta.json();
     generosDisponibles.push(tag);
   }
@@ -517,8 +600,14 @@ function renderEtiquetasFormulario() {
 async function eliminarGenero(nombre) {
   const tag = generosDisponibles.find(function (g) { return g.nombre === nombre; });
   if (!tag) return;
-  await fetch(API_URL + "/generos/" + tag.id, { method: "DELETE" });
-  await cargarGeneros();   // refresco mi copia local con la lista real, ya sin esa etiqueta
+  try {
+    await escribir("/generos/" + tag.id, "DELETE");
+  } catch (e) { return; }   // ya se avisó; la etiqueta queda como estaba
+  try {
+    await cargarGeneros();   // refresco mi copia local con la lista real, ya sin esa etiqueta
+  } catch (e) {
+    generosDisponibles = generosDisponibles.filter(function (g) { return g.id !== tag.id; });
+  }
   const pos = generosSeleccionados.indexOf(nombre);
   if (pos !== -1) generosSeleccionados.splice(pos, 1);   // por si estaba elegida en el formulario abierto
   renderEtiquetasFormulario();
@@ -546,8 +635,26 @@ async function abrirCategoria(cat) {
   // Los géneros son independientes por categoría (Libros no ve las
   // etiquetas de Películas, ni al revés) - por eso hay que volver a
   // pedirlos cada vez que cambio de categoría, no solo una vez al arrancar.
-  await cargarGeneros();
+  try {
+    await cargarGeneros(cat);
+  } catch (e) {
+    if (categoriaActual === cat) galeria.innerHTML = errorDeCargaHTML();
+    return;
+  }
   if (categoriaActual === cat) mostrarGaleria();   // por si se cerró mientras cargaba
+}
+
+// Botón "Reintentar" de la pantalla de error: vuelve a pedir todo.
+async function reintentarCarga() {
+  const cat = categoriaActual;
+  galeria.innerHTML = '<p class="vacio">Cargando...</p>';
+  try {
+    await cargarGeneros(cat);
+  } catch (e) {
+    if (categoriaActual === cat) galeria.innerHTML = errorDeCargaHTML();
+    return;
+  }
+  if (categoriaActual === cat) mostrarGaleria();
 }
 
 // "Traductor" entre lo que devuelve Postgres y lo que espera mi HTML:
@@ -580,16 +687,17 @@ function adaptarEntrada(fila) {
 // guarda (ya traducidas) en entradasActuales. La llamo cada vez que necesito
 // que la pantalla refleje lo último que hay en la base de datos.
 async function recargarEntradasActuales() {
-  const respuesta = await fetch(API_URL + "/entradas/" + categoriaActual);
-  const filas = await respuesta.json();
+  const filas = await leer("/entradas/" + categoriaActual);
   entradasActuales = filas.map(adaptarEntrada);
 }
 
 // Le pregunta al backend SOLO los géneros de la categoría abierta ahora
 // mismo (ya no son compartidos entre todas) y los guarda en generosDisponibles.
-async function cargarGeneros() {
-  const respuesta = await fetch(API_URL + "/generos/" + categoriaActual);
-  generosDisponibles = await respuesta.json();
+// Recibe la categoría directo (y no lee categoriaActual): al abrir una
+// carpeta con la animación, categoriaActual se anota un instante DESPUÉS,
+// y se pedían los géneros de la carpeta anterior (o de "null").
+async function cargarGeneros(cat) {
+  generosDisponibles = await leer("/generos/" + (cat || categoriaActual));
 }
 
 // Dibuja la galería de tarjetas de la categoría abierta. Es "async" porque
@@ -599,8 +707,19 @@ async function mostrarGaleria() {
   portadaEnModoMover = null;   // se va a redibujar todo: no queda ninguna portada "en modo"
   tituloCategoria.textContent = titulos[categoriaActual];
   galeria.innerHTML = '<p class="vacio">Cargando...</p>';
+  const cat = categoriaActual;
 
-  await recargarEntradasActuales();
+  try {
+    await recargarEntradasActuales();
+  } catch (e) {
+    // En vez de quedar en "Cargando..." para siempre.
+    if (categoriaActual === cat) {
+      contadorEntradas.textContent = "";
+      galeria.innerHTML = errorDeCargaHTML();
+    }
+    return;
+  }
+  if (categoriaActual !== cat) return;   // se cambió de carpeta mientras cargaba
 
   contadorEntradas.textContent = "Entradas: [" + entradasActuales.length + "]";
   let html = '<button class="btn-retro" id="btn-agregar">+ agregar</button>';
@@ -656,7 +775,8 @@ async function mostrarGaleria() {
       // Sin foto, el título va "impreso" en la tapa (solo se ve en libros,
       // ver style.css).
       const numeroFile = String(entradasActuales.length - i).padStart(2, "0");
-      return '<div class="card" data-index="' + i + '" data-file="' + numeroFile + '" draggable="true">'
+      // Solo se puede reordenar arrastrando con la clave puesta.
+      return '<div class="card" data-index="' + i + '" data-file="' + numeroFile + '" draggable="' + (puedeEscribir() ? "true" : "false") + '">'
         + '<div class="portada" draggable="false" data-file="' + numeroFile + '" ' + fondo + '>' + tituloImpresoHTML(p) + iconoMoverPortadaHTML(p) + '</div>'
         + '<div class="card-info"><p class="card-titulo">' + p.titulo + '</p>'
         + autor + resumenSerie + sinopsis
@@ -673,7 +793,7 @@ async function mostrarGaleria() {
     contenido.scrollTop = posicionGaleria;
     posicionGaleria = null;
   }
-  document.getElementById("btn-agregar").addEventListener("click", mostrarFormulario);
+  document.getElementById("btn-agregar").addEventListener("click", function () { mostrarFormulario(); });
   // Una portada por tarjeta (las que no tienen foto, activarModoMoverPortada
   // no hace nada con ellas).
   document.querySelectorAll(".card .portada").forEach(function (el) {
@@ -792,23 +912,18 @@ function activarModoMoverPortada(el, p) {
     // La posición queda guardada acá mismo (en el backend), así que la
     // próxima vez que se cargue esta entrada (grilla o ficha) viene con la
     // posición nueva - no hace falta nada más para que sea "permanente".
-    // Si el guardado falla, lo dejo bien visible en la consola: si no,
+    // Si el guardado falla, escribir() muestra un aviso visible: si no,
     // quedaría la sensación de que se guardó cuando en realidad se va a
     // perder al recargar.
-    const respuesta = await fetch(API_URL + "/entradas/" + categoriaActual + "/" + p.id, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    try {
+      await escribir("/entradas/" + categoriaActual + "/" + p.id, "PUT", {
         titulo: p.titulo, tituloEs: p.tituloEs, portada: p.portada,
         estrellas: p.estrellas, sinopsis: p.sinopsis, comentario: p.comentario,
         fechaVista: p.fechaVista, orden: p.orden,
         posicionX: p.posicionX, posicionY: p.posicionY,
         detalles: p.detalles   // ya no hay que armarlo campo por campo: es el mismo objeto que ya tenía
-      })
-    });
-    if (!respuesta.ok) {
-      console.error("No se pudo guardar la posición de la portada (respuesta " + respuesta.status + "). Al recargar, va a volver a la posición anterior.");
-    }
+      });
+    } catch (e) { /* ya se avisó */ }
   });
 
   // Mientras esté en modo, ningún clic sobre la portada debe hacer su
@@ -919,6 +1034,7 @@ function mostrarFicha(i) {
 // Si se pasa "indice", el formulario se precarga con esa ficha (viene de
 // entradasActuales) y al guardar se reemplaza en vez de crear una nueva.
 function mostrarFormulario(indice) {
+  if (!puedeEscribir()) return;   // modo solo lectura: no hay formulario
   indiceEditando = (typeof indice === "number") ? indice : null;
   contenido.scrollTop = 0;     // el formulario también parte desde arriba
   const editando = indiceEditando !== null ? entradasActuales[indiceEditando] : null;
@@ -1260,11 +1376,30 @@ function recortarBordesBlancos(src) {
 // indiceEditando), y sincroniza los géneros elegidos. Es el corazón de
 // "Guardar".
 async function guardarPelicula() {
+  const boton = document.getElementById("f-guardar");
+  if (boton.disabled) return;   // ya está guardando: un doble clic no crea dos entradas
   const titulo = document.getElementById("f-titulo").value.trim();
   if (titulo === "") {
     document.getElementById("f-error").textContent = "El título no puede estar vacío.";
     return;
   }
+  boton.disabled = true;
+  boton.textContent = "Guardando…";
+  try {
+    await guardarEntradaDelFormulario(titulo);
+  } catch (e) {
+    // Falló algo (ya se avisó con escribir()): el formulario queda abierto
+    // con todo lo escrito, para poder intentar de nuevo.
+    if (!e.avisado) mostrarAviso("No se pudo guardar: " + e.message);
+    boton.disabled = false;
+    boton.textContent = "Guardar";
+    return;
+  }
+  mostrarGaleria();
+}
+
+// El guardado de verdad (lo llama guardarPelicula, que bloquea el botón).
+async function guardarEntradaDelFormulario(titulo) {
   // Armo "detalles" leyendo, uno por uno, los campos que le tocan a ESTA
   // categoría (ver camposExtra) - así sirve igual para películas, libros, o
   // cualquier categoría nueva que agregue después, sin tener que escribir
@@ -1316,11 +1451,7 @@ async function guardarPelicula() {
   if (indiceEditando === null) {
     // Ficha nueva: creo la entrada y leo la respuesta para saber qué id le
     // asignó Postgres (todavía no lo sé, porque recién se está creando).
-    const respuesta = await fetch(API_URL + "/entradas/" + categoriaActual, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entrada)
-    });
+    const respuesta = await escribir("/entradas/" + categoriaActual, "POST", entrada);
     const creada = await respuesta.json();
     id = creada.id;
   } else {
@@ -1329,11 +1460,7 @@ async function guardarPelicula() {
     const anterior = entradasActuales[indiceEditando];
     id = anterior.id;
     generosAnteriores = anterior.generos || [];
-    await fetch(API_URL + "/entradas/" + categoriaActual + "/" + id, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entrada)
-    });
+    await escribir("/entradas/" + categoriaActual + "/" + id, "PUT", entrada);
   }
 
   // Sincronizo los géneros comparando "lo que había antes" contra "lo que
@@ -1343,17 +1470,15 @@ async function guardarPelicula() {
   for (const nombre of generosSeleccionados) {
     if (generosAnteriores.indexOf(nombre) === -1) {
       const tag = generosDisponibles.find(function (g) { return g.nombre === nombre; });
-      if (tag) await fetch(API_URL + "/entradas/" + id + "/generos/" + tag.id, { method: "POST" });
+      if (tag) await escribir("/entradas/" + id + "/generos/" + tag.id, "POST");
     }
   }
   for (const nombre of generosAnteriores) {
     if (generosSeleccionados.indexOf(nombre) === -1) {
       const tag = generosDisponibles.find(function (g) { return g.nombre === nombre; });
-      if (tag) await fetch(API_URL + "/entradas/" + id + "/generos/" + tag.id, { method: "DELETE" });
+      if (tag) await escribir("/entradas/" + id + "/generos/" + tag.id, "DELETE");
     }
   }
-
-  mostrarGaleria();
 }
 
 // ===== CLICS DENTRO DE LA GALERÍA (un solo detector para todo) =====
@@ -1408,7 +1533,8 @@ galeria.addEventListener("click", async function (e) {
   // backend y la marca como elegida.
   if (e.target.closest("#f-genero-agregar")) {
     const inputNuevo = document.getElementById("f-genero-nuevo");
-    const tag = await obtenerOCrearGenero(inputNuevo.value);
+    let tag = null;
+    try { tag = await obtenerOCrearGenero(inputNuevo.value); } catch (err) { return; }   // ya se avisó
     if (tag) {
       if (generosSeleccionados.indexOf(tag.nombre) === -1) generosSeleccionados.push(tag.nombre);
       inputNuevo.value = "";
@@ -1416,17 +1542,21 @@ galeria.addEventListener("click", async function (e) {
     }
     return;
   }
+  // ¿clic en "Reintentar" (el servidor no respondió al cargar)?
+  if (e.target.closest("#btn-reintentar")) { reintentarCarga(); return; }
   // ¿clic en "volver"?
   if (e.target.closest("#btn-volver")) { mostrarGaleria(); return; }
   // ¿clic en "editar"? -> abre el formulario precargado con esta ficha
-  if (e.target.closest("#btn-editar")) { mostrarFormulario(fichaActual); return; }
+  if (e.target.closest("#btn-editar")) { if (puedeEscribir()) mostrarFormulario(fichaActual); return; }
   // ¿clic en "eliminar"? -> pide confirmación con el modal propio y borra la
   // ficha DE VERDAD en el backend (no solo de la pantalla).
   if (e.target.closest("#btn-eliminar")) {
     confirmarPersonalizado("¿Eliminar esta ficha? No se puede deshacer.").then(async function (ok) {
       if (!ok) return;
       const id = entradasActuales[fichaActual].id;
-      await fetch(API_URL + "/entradas/" + categoriaActual + "/" + id, { method: "DELETE" });
+      try {
+        await escribir("/entradas/" + categoriaActual + "/" + id, "DELETE");
+      } catch (err) { return; }   // ya se avisó; la ficha sigue abierta
       mostrarGaleria();
     });
     return;
@@ -1452,6 +1582,7 @@ galeria.addEventListener("dragstart", function (e) {
   // foto. "draggable=false" en .portada ya debería bastar, pero esto lo
   // deja garantizado sin depender de esa herencia.
   if (e.target.closest(".portada")) { e.preventDefault(); return; }
+  if (!puedeEscribir()) { e.preventDefault(); return; }   // sin clave no se reordena
   const card = e.target.closest(".card");
   if (!card) return;
   indiceArrastrado = parseInt(card.dataset.index);
@@ -1492,21 +1623,18 @@ galeria.addEventListener("drop", async function (e) {
     // Ahora recorro TODA la lista y le mando a cada entrada su nueva
     // posición (su índice "i") como valor de "orden", para que el orden
     // quede guardado de verdad en la base de datos y no solo en pantalla.
-    for (let i = 0; i < entradasActuales.length; i++) {
-      const p = entradasActuales[i];
-      const entrada = {
-        titulo: p.titulo, tituloEs: p.tituloEs, portada: p.portada,
-        estrellas: p.estrellas, sinopsis: p.sinopsis, comentario: p.comentario,
-        fechaVista: p.fechaVista, orden: i,
-        posicionX: p.posicionX, posicionY: p.posicionY,
-        detalles: p.detalles
-      };
-      await fetch(API_URL + "/entradas/" + categoriaActual + "/" + p.id, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(entrada)
-      });
-    }
+    try {
+      for (let i = 0; i < entradasActuales.length; i++) {
+        const p = entradasActuales[i];
+        await escribir("/entradas/" + categoriaActual + "/" + p.id, "PUT", {
+          titulo: p.titulo, tituloEs: p.tituloEs, portada: p.portada,
+          estrellas: p.estrellas, sinopsis: p.sinopsis, comentario: p.comentario,
+          fechaVista: p.fechaVista, orden: i,
+          posicionX: p.posicionX, posicionY: p.posicionY,
+          detalles: p.detalles
+        });
+      }
+    } catch (err) { /* ya se avisó; la galería se redibuja con lo que quedó guardado */ }
     posicionGaleria = contenido.scrollTop;   // que reordenar no me mande de vuelta arriba
     await mostrarGaleria();
   }
@@ -1610,72 +1738,89 @@ function abrirAvisoSecreto() {
   overlay.querySelector("#aviso-ver-mas").focus();
 }
 
-// ===== INICIO DE SESIÓN SIMULADO =====
-// Se ve una vez al cargar la página: el usuario se "tipea" letra por
-// letra, la clave aparece en puntitos, y al final se "aprieta" Entrar y la
-// pantalla se va. Es solo decoración (no revisa ninguna clave). Un clic en
-// cualquier parte la salta.
+// ===== INICIO DE SESIÓN =====
+// Pide la clave en cada visita. El usuario (@Ilk4y) se "tipea" solo, de
+// adorno; la clave es un campo de verdad: se comprueba con el backend
+// (POST /verificar-clave, que no escribe nada) y, si es correcta, se guarda
+// en sessionStorage. Si ya estaba guardada (recargué la misma pestaña), la
+// pantalla ni aparece. "Solo quiero mirar" entra sin clave, en modo lectura.
 function mostrarArranque() {
   const pantalla = document.getElementById("pantalla-arranque");
   if (!pantalla) return;
+  if (puedeEscribir()) { pantalla.remove(); return; }
+
   const textoUsuario = "@" + USUARIO.usuario;
-  const cantidadPuntosClave = 10;
   const elUsuario = document.getElementById("login-usuario");
-  const elClave = document.getElementById("login-clave");
+  const form = document.getElementById("login-form");
+  const campoClave = document.getElementById("login-clave");
+  const error = document.getElementById("login-error");
   const boton = document.getElementById("login-boton");
+  const ventana = pantalla.querySelector(".login-ventana");
   document.getElementById("login-avatar").innerHTML = avatarHTML("avatar-grande");
   // El nombre va en su propia línea y sin cortarse ("José / Tomás" se veía raro).
   document.getElementById("login-titulo").innerHTML = "Hola de nuevo,<br><span class=\"login-nombre\">" + escaparHTML(USUARIO.nombre) + "</span>";
 
   let terminado = false;
-  const esperas = [];   // los setTimeout pendientes, para cortarlos si se salta
-  function despues(fn, ms) { esperas.push(setTimeout(fn, ms)); }
-
+  let espera = null;
   function terminar() {
     if (terminado) return;
     terminado = true;
-    esperas.forEach(clearTimeout);
+    clearTimeout(espera);
+    aplicarModo();
     pantalla.classList.add("oculta");
     setTimeout(function () { pantalla.remove(); }, 450);
   }
-  pantalla.addEventListener("click", terminar);   // saltar en cualquier momento
 
-  // Paso 1: el usuario, una letra a la vez.
+  // El usuario, una letra a la vez (solo adorno; no se revisa).
   let i = 0;
   function tipearUsuario() {
-    if (i >= textoUsuario.length) {
-      elUsuario.classList.remove("activo");
-      despues(tipearClave, 300);
-      return;
-    }
+    if (i >= textoUsuario.length) { elUsuario.classList.remove("activo"); return; }
     elUsuario.textContent += textoUsuario[i];
     i++;
-    despues(tipearUsuario, 90);
+    espera = setTimeout(tipearUsuario, 80);
   }
-  // Paso 2: la clave, en puntitos, más espaciados.
-  function tipearClave() {
-    elClave.classList.add("activo");
-    let j = 0;
-    function siguientePunto() {
-      if (j >= cantidadPuntosClave) {
-        elClave.classList.remove("activo");
-        despues(presionarBoton, 350);
-        return;
-      }
-      elClave.textContent += "•";
-      j++;
-      despues(siguientePunto, 150);
-    }
-    siguientePunto();
-  }
-  // Paso 3: "aprieto" Entrar (mismo gesto que un .btn-retro al clic) y cierro.
-  function presionarBoton() {
-    boton.classList.add("presionado");
-    despues(terminar, 380);
+  elUsuario.classList.add("activo");
+  espera = setTimeout(tipearUsuario, 500);
+  campoClave.focus();
+
+  function mostrarError(texto) {
+    error.textContent = texto;
+    ventana.classList.remove("sacudir");
+    void ventana.offsetWidth;   // reinicia la animación si ya estaba puesta
+    ventana.classList.add("sacudir");
   }
 
-  elUsuario.classList.add("activo");
-  despues(tipearUsuario, 600);   // pausa breve mientras la ventanita aparece
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (boton.disabled) return;
+    const clave = campoClave.value;
+    if (clave === "") { mostrarError("Escribe la clave."); campoClave.focus(); return; }
+    boton.disabled = true;
+    boton.textContent = "Revisando…";
+    error.textContent = "";
+    let respuesta = null;
+    try {
+      respuesta = await fetch(API_URL + "/verificar-clave", { method: "POST", headers: { "x-clave": clave } });
+    } catch (err) { respuesta = null; }
+    boton.disabled = false;
+    boton.textContent = "Entrar →";
+    if (respuesta && respuesta.ok) {
+      claveAdmin = clave;
+      sessionStorage.setItem(CLAVE_SESION, clave);
+      terminar();
+    } else if (respuesta && respuesta.status === 401) {
+      campoClave.value = "";
+      campoClave.focus();
+      mostrarError("Clave incorrecta.");
+    } else {
+      mostrarError("No pude conectar con el servidor. Prueba de nuevo o entra solo a mirar.");
+    }
+  });
+
+  document.getElementById("login-mirar").addEventListener("click", function () {
+    claveAdmin = "";
+    terminar();
+  });
 }
 
 // ===== ARRANQUE =====
@@ -1683,6 +1828,7 @@ function mostrarArranque() {
 // esperar a tener los géneros ANTES de dibujar cualquier ficha o formulario
 // que los use (si no, generosDisponibles estaría vacío la primera vez).
 async function iniciar() {
+  aplicarModo();
   mostrarArranque();
   pintarUsuario();
   construirSidebar();

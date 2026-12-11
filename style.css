@@ -1519,10 +1519,11 @@ body[data-cat="libros"] .ficha-portada {
 }
 .avatar-grande .avatar-inicial { font-size: 44px; }
 
-/* ---------- INICIO DE SESIÓN SIMULADO ----------
+/* ---------- INICIO DE SESIÓN ----------
    Tapa toda la página con el mismo fondo amarillo cuadriculado; al centro,
-   una ventanita como las de alerta (barra negra, papel, sombra dura). Se le
-   agrega .oculta para irse con un fundido (ver mostrarArranque()). */
+   una ventanita como las de alerta (barra negra, papel, sombra dura). Pide
+   la clave de verdad (ver mostrarArranque()). Se le agrega .oculta para
+   irse con un fundido. */
 .pantalla-arranque {
   position: fixed;
   inset: 0;
@@ -1536,7 +1537,6 @@ body[data-cat="libros"] .ficha-portada {
     linear-gradient(rgba(17,17,17,0.12) 2px, transparent 2px),
     linear-gradient(90deg, rgba(17,17,17,0.12) 2px, transparent 2px);
   background-size: 32px 32px;
-  cursor: var(--cursor-flecha), pointer;
   transition: opacity 0.45s ease;
 }
 .pantalla-arranque.oculta { opacity: 0; pointer-events: none; }
@@ -1615,8 +1615,9 @@ body[data-cat="libros"] .ficha-portada {
   letter-spacing: 1px;
   text-transform: uppercase;
 }
-/* Los "campos" no son inputs de verdad: script.js les va agregando el
-   texto letra por letra. Siempre una sola línea y del mismo alto. */
+/* El campo "Usuario" no es un input: script.js le va agregando el texto
+   letra por letra (adorno). El de la clave sí es un <input> de verdad, con
+   el mismo aspecto (.login-campo.login-input). Siempre del mismo alto. */
 .login-campo {
   height: 42px;
   margin-bottom: 12px;
@@ -1653,17 +1654,90 @@ body[data-cat="libros"] .ficha-portada {
   font-family: var(--fuente-mono);
   text-transform: uppercase;
   letter-spacing: 2px;
-  pointer-events: none;   /* lo "aprieta" script.js, no la persona */
 }
-.login-boton.presionado { transform: translate(3px, 3px); box-shadow: none; }
-.login-hint {
-  margin: 12px 0 0;
+.login-boton:disabled { opacity: 0.7; transform: translate(3px, 3px); box-shadow: none; }
+.login-input {
+  display: block;
+  width: 100%;
+  color: var(--tinta);
+  outline: none;
+}
+.login-input:focus,
+.login-input:focus-visible { outline: none; background: #fff; box-shadow: var(--sombra-chica); }
+label.login-etiqueta { display: block; }   /* como las <p>: alineada a la izquierda */
+.login-error {
+  min-height: 16px;
+  margin: -4px 0 6px;
+  text-align: left;
   font-family: var(--fuente-mono);
-  font-size: 11px;
-  opacity: 0.6;
+  font-size: 12px;
+  font-weight: 700;
+  color: #a32d2d;
 }
+/* "Solo quiero mirar →": un link de texto, más discreto que Entrar. */
+.login-mirar {
+  margin-top: 14px;
+  padding: 2px 4px;
+  background: none;
+  border: none;
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tinta);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.login-mirar:hover { background: var(--fondo); }
+.login-ventana.sacudir { animation: sacudir 0.35s ease; }
+@keyframes sacudir {
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+
+/* ---------- MODO SOLO LECTURA ----------
+   Sin clave (entré con "Solo quiero mirar"): se esconde todo lo que
+   escribe. script.js además no deja arrastrar tarjetas ni abrir el
+   formulario, por si acaso. */
+.solo-lectura #btn-agregar,
+.solo-lectura #btn-editar,
+.solo-lectura #btn-eliminar,
+.solo-lectura .portada-mover { display: none; }
+
+/* ---------- AVISOS Y ERRORES ----------
+   Aviso flotante abajo (algo no se pudo guardar) y la pantalla de "No pude
+   traer los datos" con su botón Reintentar. */
+.aviso-flotante {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 1100;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 12px 16px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-left-width: 10px;
+  border-left-color: #a32d2d;
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  font-family: var(--fuente-mono);
+  font-size: 13px;
+  font-weight: 700;
+  transform: translateX(-50%);
+  animation: aviso-sube 0.3s cubic-bezier(.34, 1.56, .64, 1);
+  transition: opacity 0.4s ease;
+}
+.aviso-flotante.saliendo { opacity: 0; }
+@keyframes aviso-sube {
+  from { transform: translate(-50%, 20px); opacity: 0; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
+.error-carga { text-align: center; }
+.contador:empty { display: none; }   /* mientras carga o si falló */
+.error-carga .btn-retro { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) {
-  .login-ventana, .login-campo.activo::after { animation: none; }
+  .login-ventana, .login-ventana.sacudir, .login-campo.activo::after, .aviso-flotante { animation: none; }
 }
 
 /* ---------- PANTALLAS CHICAS ----------
