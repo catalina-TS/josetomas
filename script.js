@@ -497,16 +497,21 @@ function liDeCategoria(cat) {
 // Si el navegador no la soporta (o la persona pidió menos movimiento), el
 // cambio se hace directo y el contenido usa la animación CSS de respaldo.
 // "alTerminar" (opcional) se llama cuando la animación terminó.
+// Devuelve una promesa que se cumple apenas "cambio" YA SE APLICÓ: con la
+// animación, el navegador corre "cambio" un instante después (no al tiro),
+// así que quien necesite lo que hace "cambio" (por ejemplo categoriaActual)
+// tiene que esperar esa promesa.
 function conTransicion(cambio, alTerminar) {
   const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!document.startViewTransition || sinMovimiento) {
     cambio();
     animarDespliegue();
     if (alTerminar) alTerminar();
-    return;
+    return Promise.resolve();
   }
   const transicion = document.startViewTransition(cambio);
   if (alTerminar) transicion.finished.finally(alTerminar);
+  return transicion.updateCallbackDone.catch(function () {});
 }
 
 // Animación de respaldo (sin View Transitions): reinicia la clase
@@ -803,7 +808,7 @@ async function abrirCategoria(cat, r) {
   // hasta ser el contenido (clase "origen" -> view-transition-name en CSS).
   const liOrigen = categoriaActual ? null : liDeCategoria(cat);
   if (liOrigen) liOrigen.classList.add("origen");
-  conTransicion(function () {
+  const aplicado = conTransicion(function () {
     if (liOrigen) liOrigen.classList.remove("origen");
     categoriaActual = cat;
     entradasActuales = [];    // las de la carpeta anterior ya no sirven
@@ -816,6 +821,10 @@ async function abrirCategoria(cat, r) {
     contadorEntradas.textContent = "";
     galeria.innerHTML = '<p class="vacio">Cargando...</p>';
   });
+  // Espero a que la carpeta nueva quede anotada (categoriaActual = cat):
+  // sin esto, Estadísticas (que no pide géneros) preguntaba "¿sigo en esta
+  // carpeta?" antes de tiempo, la respuesta era no, y quedaba en "Cargando...".
+  await aplicado;
   // Los géneros son independientes por categoría (Libros no ve las
   // etiquetas de Películas, ni al revés) - por eso hay que volver a
   // pedirlos cada vez que cambio de categoría, no solo una vez al arrancar.
@@ -1041,7 +1050,7 @@ function pintarTarjetas() {
 // Se mantienen al entrar a una ficha y volver (viven en esta variable), y
 // se borran al cambiar de categoría (ver abrirCategoria).
 function filtrosVacios() {
-  return { texto: "", genero: "", estrellas: 0, anio: "", estado: "", orden: "propio" };
+  return { texto: "", genero: "", estrellas: "", anio: "", estado: "", orden: "propio" };
 }
 let filtros = filtrosVacios();
 
@@ -1077,12 +1086,30 @@ function estrellasDe(p) {
 
 // ¿Hay algo que deje entradas afuera? (búsqueda o filtros; el orden no cuenta)
 function hayFiltrosQueOcultan() {
-  return filtros.texto.trim() !== "" || filtros.genero !== "" || filtros.estrellas > 0 || filtros.anio !== "" || filtros.estado !== "";
+  return filtros.texto.trim() !== "" || filtros.genero !== "" || filtros.estrellas !== "" || filtros.anio !== "" || filtros.estado !== "";
 }
 // Cuántos filtros del panel hay puestos (para "Filtros · 2").
 function cantidadFiltros() {
-  return [filtros.genero !== "", filtros.estrellas > 0, filtros.anio !== "", filtros.estado !== "", filtros.orden !== "propio"].filter(Boolean).length;
+  return [filtros.genero !== "", filtros.estrellas !== "", filtros.anio !== "", filtros.estado !== "", filtros.orden !== "propio"].filter(Boolean).length;
 }
+// Filtro de estrellas EXACTO (no "4 o más", que también mostraba las de 5):
+// cada opción junta un número con su media estrella ("4" = 4 y 4,5).
+const opcionesEstrellas = [
+  { valor: "", nombre: "Todas" },
+  { valor: "5", nombre: "★ 5" },
+  { valor: "4", nombre: "★ 4 y 4,5" },
+  { valor: "3", nombre: "★ 3 y 3,5" },
+  { valor: "2", nombre: "★ 2 y 2,5" },
+  { valor: "1", nombre: "★ 1 y 1,5" },
+  { valor: "0.5", nombre: "★ 0,5" },
+  { valor: "sin", nombre: "Sin calificar" }
+];
+function tieneEstrellas(n, valor) {
+  if (valor === "sin") return n === 0;
+  if (valor === "0.5") return n === 0.5;
+  return Math.floor(n) === Number(valor);
+}
+
 // Reordenar arrastrando solo tiene sentido viendo TODO en MI orden.
 function reordenarPermitido() {
   return !hayFiltrosQueOcultan() && filtros.orden === "propio";
@@ -1099,7 +1126,7 @@ function entradasFiltradas() {
       if (!palabras.every(function (w) { return texto.indexOf(w) !== -1; })) return false;
     }
     if (filtros.genero && (p.generos || []).indexOf(filtros.genero) === -1) return false;
-    if (filtros.estrellas > 0 && estrellasDe(p) < filtros.estrellas) return false;
+    if (filtros.estrellas !== "" && !tieneEstrellas(estrellasDe(p), filtros.estrellas)) return false;
     if (filtros.anio && String(anioDeEntrada(p)) !== filtros.anio) return false;
     if (filtros.estado === "curso" && !estaEnCurso(p)) return false;
     if (filtros.estado === "terminadas" && (estaEnCurso(p) || !tieneFin(p))) return false;
@@ -1170,7 +1197,7 @@ function cerrarDesplegables() {
 // botón del mismo desplegable, para seguir con el teclado).
 function elegirOpcionFiltro(op) {
   const clave = op.closest(".desplegable").dataset.filtro;
-  filtros[clave] = clave === "estrellas" ? Number(op.dataset.valor) : op.dataset.valor;
+  filtros[clave] = op.dataset.valor;
   pintarPanelFiltros();
   actualizarBotonFiltros();
   pintarTarjetas();
@@ -1192,7 +1219,7 @@ function pintarPanelFiltros() {
   const n = cantidadFiltros();
   let html = '<div class="panel-filtros-barra"><span>FILTROS //</span><span>' + (n ? n + (n === 1 ? " puesto" : " puestos") : "ninguno") + '</span></div><div class="panel-filtros-cuerpo">';
   if (usados.length) html += filaFiltroHTML("Género", "genero", [{ valor: "", nombre: "Todos" }].concat(usados.map(function (g) { return { valor: g, nombre: g }; })));
-  html += filaFiltroHTML("Estrellas", "estrellas", [{ valor: 0, nombre: "Todas" }, { valor: 5, nombre: "★ 5" }, { valor: 4, nombre: "★ 4 o más" }, { valor: 3, nombre: "★ 3 o más" }, { valor: 2, nombre: "★ 2 o más" }, { valor: 1, nombre: "★ 1 o más" }]);
+  html += filaFiltroHTML("Estrellas", "estrellas", opcionesEstrellas);
   if (anios.length) html += filaFiltroHTML("Año", "anio", [{ valor: "", nombre: "Todos" }].concat(anios.map(function (a) { return { valor: String(a), nombre: String(a) }; })));
   if (usaDosFechas(categoriaActual)) html += filaFiltroHTML("Estado", "estado", [{ valor: "", nombre: "Todas" }, { valor: "curso", nombre: "En curso" }, { valor: "terminadas", nombre: "Terminadas" }]);
   html += filaFiltroHTML("Orden", "orden", ordenesGaleria.map(function (o) { return { valor: o.id, nombre: o.nombre }; }));
@@ -1984,14 +2011,14 @@ function barrasGenerosHTML(lista) {
   return filas.length ? barrasHTML(filas) : '';
 }
 
-// Distribución de estrellas: una columna por cada nota de ½ a 5.
+// Distribución de estrellas: una columna por cada nota de 0,5 a 5.
 function distribucionHTML(calificadas) {
   const notas = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
   const cuenta = notas.map(function (n) { return calificadas.filter(function (v) { return estrellasDeEn(v.p, v.cat) === n; }).length; });
   const maximo = Math.max.apply(null, cuenta);
   const iMax = cuenta.indexOf(maximo);
   const tope = escalaBonita(maximo);
-  const nombreNota = function (n) { return n === 0.5 ? "½" : String(Math.floor(n)) + (n % 1 ? "½" : ""); };
+  const nombreNota = function (n) { return String(n).replace(".", ","); };   // 4.5 -> "4,5"
   return '<div class="est-grafico est-columnas est-distribucion" style="--columnas:10">'
     + lineasGuiaHTML(tope)
     + '<div class="est-barras">' + notas.map(function (n, k) {
