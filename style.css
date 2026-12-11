@@ -52,6 +52,7 @@
 [data-cat="libros"]    { --acento: var(--c-naranja); }
 [data-cat="mangas"]    { --acento: var(--c-violeta); }
 [data-cat="anime"]     { --acento: var(--c-cian); }
+[data-cat="estadisticas"] { --acento: var(--fondo); }
 
 /* ---------- CURSOR Y RESETS BASE ---------- */
 html, body { cursor: var(--cursor-flecha), auto; }
@@ -243,7 +244,7 @@ body {
      así en pantallas bajas no se salen por abajo */
   --alto-pestana: min(210px, 55cqh);
   height: var(--alto-pestana);
-  top: calc(12px + var(--i, 0) * (100cqh - 24px - var(--alto-pestana)) / 5);
+  top: calc(12px + var(--i, 0) * (100cqh - 24px - var(--alto-pestana)) / 6);   /* 6 = la última (--i) */
   box-sizing: border-box;
   padding: 12px 5px;
   writing-mode: vertical-rl;
@@ -344,13 +345,11 @@ body {
   align-items: flex-end;   /* pestañas apoyadas en la línea de abajo */
   justify-content: flex-start;
   padding: 12px 0 0;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  gap: 6px 4px;
+  flex-wrap: wrap;         /* si no caben, pasan a una segunda fila (nada queda escondido) */
 }
-.carpeta-abierta .lista-categorias::-webkit-scrollbar { display: none; }
 .carpeta-abierta .cat-item {
-  flex: 0 1 auto;          /* si no caben, las pestañas se achican (con "...") */
+  flex: 0 0 auto;
   min-width: 0;
   height: auto;
   margin: 0;
@@ -369,7 +368,7 @@ body {
   display: block;
   max-width: none;
   max-height: none;
-  padding: 8px 16px 7px;
+  padding: 8px 12px 7px;
   writing-mode: horizontal-tb;
   border: var(--borde);
   border-bottom: none;
@@ -388,6 +387,9 @@ body {
 .carpeta-abierta .cat-item.activa { transform: none; flex-shrink: 0; }  /* la abierta se lee entera */
 /* Las pestañas no activas muestran solo el nombre, para que quepan todas. */
 .carpeta-abierta .cat-item:not(.activa) .cat-codigo { display: none; }
+/* Las no activas llevan su borde de abajo: en la fila de abajo coincide con
+   la línea negra del archivador, y en una fila de arriba la cierra. */
+.carpeta-abierta .cat-item:not(.activa) .cat-pestana { border-bottom: var(--borde); }
 .carpeta-abierta .cat-item.activa .cat-pestana {
   background: var(--papel);
   border-bottom: 3px solid var(--papel);
@@ -437,6 +439,7 @@ body {
 .cat-item[data-cat="libros"]    { view-transition-name: carpeta-libros; }
 .cat-item[data-cat="mangas"]    { view-transition-name: carpeta-mangas; }
 .cat-item[data-cat="anime"]     { view-transition-name: carpeta-anime; }
+.cat-item[data-cat="estadisticas"] { view-transition-name: carpeta-estadisticas; }
 .cat-item.origen                { view-transition-name: despliegue; }
 .carpeta-abierta .contenido     { view-transition-name: despliegue; }
 .barra-titulo                   { view-transition-name: barra-titulo; }
@@ -546,6 +549,19 @@ body {
 }
 .card.arrastrando { opacity: 0.4; }
 .card.sobre-destino { outline: 3px dashed var(--tinta); outline-offset: 5px; }
+/* Reordenar con el dedo: que dejar el dedo apretado no abra el menú del
+   teléfono ni seleccione texto, y la copia que va pegada al dedo. */
+.card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.card-fantasma {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 900;
+  margin: 0;
+  pointer-events: none;
+  box-shadow: 12px 12px 0 var(--tinta);
+  opacity: 0.95;
+}
 
 .portada {
   position: relative;
@@ -1457,6 +1473,119 @@ body[data-cat="libros"] .ficha-portada {
   margin-bottom: 10px;
 }
 
+/* ---------- LIBROS: la tapa se abre al pasar el mouse ----------
+   Cada libro de la grilla es un ".libro": la página de adentro (con
+   título, autor/a, estrellas, fechas, páginas y géneros) y, encima, la
+   tapa. Al pasar el mouse la tapa gira sobre el lomo hacia la izquierda y
+   se ve su lado de adentro (liso, del color de la carpeta). Las hojas y la
+   sombra ahora las lleva la página, que no se mueve. En pantallas táctiles
+   (sin mouse) el libro no se abre: tocar abre la ficha, como siempre. */
+body[data-cat="libros"] .libro {
+  position: relative;
+  margin-right: 20px;            /* lugar para las hojas y la sombra */
+  perspective: 1100px;
+}
+body[data-cat="libros"] .libro .portada {
+  margin-right: 0;
+  box-shadow: none;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  transition: transform 0.55s cubic-bezier(.3, .9, .3, 1);
+  z-index: 1;
+}
+body[data-cat="libros"] .card:hover .libro .portada { box-shadow: none; }
+/* El ::after de la tapa ya no es la pestaña FILE_ (se iría con la tapa;
+   ahora la lleva .libro, abajo): es el lado de ADENTRO de la tapa, que se
+   ve cuando está abierta. inset -3px: cubre también el borde. */
+body[data-cat="libros"] .libro .portada::after {
+  content: "";
+  inset: -3px;
+  padding: 0;
+  border: var(--borde);
+  border-radius: 10px 3px 3px 10px;
+  background: var(--acento);
+  /* lado de adentro de la tapa: detrás del frente, mirando hacia atrás */
+  transform: rotateY(180deg) translateZ(1px);
+  backface-visibility: hidden;
+  box-shadow: inset -14px 0 14px -8px rgba(17, 17, 17, 0.35);
+}
+body[data-cat="libros"] .libro::after {
+  content: "FILE_" attr(data-file) " //";
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding: 3px 12px 2px;
+  background: var(--acento);
+  border: var(--borde);
+  border-bottom: none;
+  border-radius: var(--radio) var(--radio) 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.libro-pagina {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 10px 12px 22px;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, rgba(17, 17, 17, 0.22), transparent 18px),   /* el pliegue del lomo */
+    repeating-linear-gradient(transparent 0 17px, rgba(17, 17, 17, 0.08) 17px 18px),
+    var(--papel-claro);
+  border: var(--borde);
+  border-radius: 3px 10px 10px 3px;
+  box-shadow: var(--hojas), 19px 19px 0 0 var(--tinta);
+  color: var(--tinta);
+  transition: box-shadow 0.3s;
+}
+body[data-cat="libros"] .card:hover .libro-pagina { box-shadow: var(--hojas), 24px 26px 0 0 var(--tinta); }
+.pagina-titulo {
+  margin: 0;
+  font-family: var(--fuente-titulo);
+  font-size: 14px;
+  line-height: 1.1;
+  text-transform: uppercase;
+  overflow-wrap: break-word;
+}
+.pagina-autor { margin: 0; font-size: 13px; font-weight: 700; }
+.pagina-estrellas { font-size: 14px; }
+.pagina-dato {
+  margin: 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  line-height: 1.35;
+}
+/* La tapa que se abre: una copia en una capa fija encima de todo (la
+   arma abrirTapaFlotante en script.js), así no la corta el borde del
+   cuadro de contenido. */
+body[data-cat="libros"] .libro-flotante {
+  position: fixed;
+  z-index: 950;
+  margin: 0;
+  pointer-events: none;
+}
+body[data-cat="libros"] .libro .portada.tapa-escondida { visibility: hidden; }
+body[data-cat="libros"] .libro-flotante .libro { margin: 0; }
+body[data-cat="libros"] .libro-flotante .libro::after { display: none; }   /* sin segunda pestaña FILE_ */
+body[data-cat="libros"] .libro-flotante.abierta .portada { transform: rotateY(-115deg); }
+@media (hover: hover) and (pointer: fine) {
+  /* en vez de levantarse, el libro se abre */
+  body[data-cat="libros"] .card:hover { transform: none; }
+  /* con mouse el iconito de mover no se alcanza (la tapa se abre): la
+     foto se acomoda desde la ficha */
+  body[data-cat="libros"] .libro .portada-mover { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-cat="libros"] .libro .portada { transition: none; }
+}
+
 /* ---------- FORMULARIO: soltar una imagen sobre la fila de Portada ---------- */
 .zona-portada { position: relative; }
 .nombre-archivo-ayuda {
@@ -1740,9 +1869,489 @@ label.login-etiqueta { display: block; }   /* como las <p>: alineada a la izquie
   .login-ventana, .login-ventana.sacudir, .login-campo.activo::after, .aviso-flotante { animation: none; }
 }
 
+/* ---------- BUSCADOR Y FILTROS (arriba de las tarjetas) ----------
+   En una sola línea: "+ agregar", el buscador (ocupa lo que sobra) y el
+   botón Filtros. El panel de filtros flota encima de las tarjetas: no
+   las empuja hacia abajo. */
+.galeria-herramientas {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 6px;
+}
+.galeria-herramientas #btn-agregar { margin: 0; flex: none; }
+.buscador {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  height: 38px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-radius: 999px;
+  box-shadow: var(--sombra-chica);
+  cursor: text;
+}
+.buscador:focus-within { background: #fff; }
+.buscador svg { flex: none; }
+.buscador input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: var(--fuente-texto);
+  font-size: 15px;
+  color: var(--tinta);
+}
+.buscador input::placeholder { color: #777; }
+.buscador input::-webkit-search-cancel-button { cursor: pointer; }
+.filtros-envoltorio { position: relative; flex: none; }
+.btn-filtros { white-space: nowrap; }
+.btn-filtros.con-filtros { background: var(--acento); }
+.panel-filtros {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 60;
+  width: min(290px, calc(100vw - 48px));
+  padding: 0;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+/* Barra de título del panel, como la de la ventana (ARCHIVO.EXE). */
+.panel-filtros-barra {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--tinta);
+  color: var(--papel-claro);
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.panel-filtros-barra span + span { color: var(--acento); }
+.panel-filtros-cuerpo { padding: 4px 12px 12px; }
+/* Cada filtro: nombre a la izquierda, desplegable a la derecha; separados
+   con la misma línea punteada de las fichas. */
+.filtro-fila {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 2px dashed rgba(17, 17, 17, 0.25);
+}
+
+/* ---------- DESPLEGABLE PROPIO ----------
+   Botón con borde grueso y sombra dura (se hunde al apretarlo), la flecha
+   en su propia celda, y la lista como una hoja de papel flotante. */
+.desplegable { position: relative; min-width: 0; }
+.desplegable-boton {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  background: var(--papel-claro);
+  border: 2px solid var(--tinta);
+  border-radius: var(--radio);
+  box-shadow: 2px 2px 0 var(--tinta);
+  font-family: var(--fuente-texto);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tinta);
+  text-align: left;
+  cursor: var(--cursor-flecha), pointer;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.desplegable-boton:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--tinta); }
+.desplegable-boton:active,
+.desplegable.abierto .desplegable-boton { transform: translate(2px, 2px); box-shadow: none; }
+.desplegable-boton:focus-visible { outline: 2px dashed var(--tinta); outline-offset: 3px; }
+.desplegable-boton.puesto { background: var(--acento); }
+.desplegable-valor {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desplegable-flecha {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-left: 2px solid var(--tinta);
+}
+.desplegable-flecha svg { transition: transform 0.2s; }
+.desplegable.abierto .desplegable-flecha svg { transform: rotate(180deg); }
+.desplegable-lista {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  max-height: 216px;           /* unas 7 opciones; el resto con scroll */
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-chica);
+  scrollbar-width: thin;
+  scrollbar-color: var(--tinta) transparent;
+  animation: desplegable-baja 0.16s ease-out;
+}
+.desplegable-lista.hacia-arriba { top: auto; bottom: calc(100% + 6px); }
+@keyframes desplegable-baja {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.desplegable-opcion {
+  position: relative;
+  padding: 6px 10px 6px 24px;
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: var(--cursor-flecha), pointer;
+}
+.desplegable-opcion:hover,
+.desplegable-opcion:focus { outline: none; background: var(--acento); }
+.desplegable-opcion.elegida::before {   /* la marca de la opción elegida */
+  content: "✓";
+  position: absolute;
+  left: 8px;
+  font-family: var(--fuente-mono);
+}
+@media (prefers-reduced-motion: reduce) {
+  .desplegable-lista { animation: none; }
+}
+.filtro-titulo {
+  margin: 0;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.filtro-opcion {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--tinta);
+  background: var(--papel);
+  box-shadow: 2px 2px 0 var(--tinta);
+  font-family: var(--fuente-texto);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tinta);
+  cursor: var(--cursor-flecha), pointer;
+}
+.filtro-opcion:hover { background: #fff; }
+.filtro-opcion.activa { background: var(--acento); }
+.filtros-limpiar { display: block; width: 100%; margin-top: 12px; }
+.filtros-limpiar:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
+.filtros-resumen {
+  margin: 8px 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+}
+
+/* ---------- FECHAS: botón + calendario propio ----------
+   El botón muestra la fecha elegida (o "Elegir fecha"); al tocarlo se abre
+   el calendario flotante (position fixed: no lo corta el scroll). */
+.fecha-boton {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radio);
+  font-family: var(--fuente-texto);
+  font-size: 15px;
+  color: var(--tinta);
+  text-align: left;
+  cursor: var(--cursor-flecha), pointer;
+}
+.fecha-boton:hover { border-color: var(--tinta); background: var(--papel); }
+.fecha-boton.abierto { border-color: var(--tinta); background: #fff; box-shadow: var(--sombra-chica); }
+.fecha-boton.sin-fecha .fecha-boton-texto { color: #777; font-style: italic; }
+.fecha-boton-icono { display: inline-flex; }
+.fecha-boton-icono svg { width: 16px; height: 16px; }
+.fecha-aviso {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border: 2px dashed var(--tinta);
+  border-radius: var(--radio);
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+}
+.fecha-error {
+  margin: 4px 0 0;
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #a32d2d;
+}
+.fecha-error:empty { display: none; }
+.calendario {
+  position: fixed;
+  z-index: 1050;
+  width: 264px;
+  padding: 10px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  font-family: var(--fuente-texto);
+  color: var(--tinta);
+}
+.calendario button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: var(--radio);
+  cursor: var(--cursor-flecha), pointer;
+}
+.cal-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.cal-flecha { width: 32px; height: 32px; font-size: 20px; font-weight: 700; line-height: 1; }
+.calendario .cal-flecha:hover,
+.calendario .cal-mes:hover,
+.calendario .cal-dia:hover,
+.calendario .cal-titulo-boton:hover { border-color: var(--tinta); background: var(--papel); }
+.calendario .cal-titulo { font-family: var(--fuente-titulo); font-size: 16px; text-transform: capitalize; }
+.calendario .cal-titulo-boton { padding: 3px 8px; }
+.cal-meses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.calendario .cal-mes { padding: 8px 0; font-weight: 700; text-transform: capitalize; }
+.cal-semana, .cal-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-semana span { font-family: var(--fuente-mono); font-size: 11px; font-weight: 700; padding-bottom: 4px; }
+.calendario .cal-dia { height: 32px; padding: 0; font-size: 14px; }
+.calendario .cal-mes.hoy,
+.calendario .cal-dia.hoy { border-color: var(--tinta); border-style: dashed; }
+.calendario .cal-mes.elegido,
+.calendario .cal-dia.elegido {
+  background: var(--acento);
+  border: 2px solid var(--tinta);
+  box-shadow: 2px 2px 0 var(--tinta);
+  font-weight: 700;
+}
+.cal-pie { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.cal-pie:empty { display: none; }
+.calendario .cal-accion {
+  padding: 4px 6px;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.calendario .cal-accion:hover { background: var(--fondo); }
+.calendario .cal-borrar { margin-left: auto; color: #a32d2d; }
+
+/* ---------- ESTADÍSTICAS (#estadisticas) ----------
+   Gráficos hechos con HTML: un solo color oscuro (la tinta), barras de
+   máximo 24px con la punta redondeada (4px) y la base plana, líneas guía
+   finitas y suaves. Sin tortas. */
+.est-anios { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 4px; }
+.est-nota { margin: 8px 0 0; font-family: var(--fuente-mono); font-size: 12px; }
+.est-cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin: 18px 0 8px;
+}
+.est-cifra {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--papel-claro);
+  border: var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-chica);
+}
+.est-cifra-valor { font-family: var(--fuente-titulo); font-size: 34px; line-height: 1; }
+.est-cifra-etiqueta { font-family: var(--fuente-mono); font-size: 12px; }
+.est-seccion { margin-top: 30px; }
+.est-titulo {
+  margin: 0 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 2px dashed var(--tinta);
+  font-family: var(--fuente-mono);
+  font-size: 13px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* Columnas (por mes / por año / distribución de estrellas) */
+.est-grafico { position: relative; padding: 20px 0 0 28px; }
+.est-guias, .est-barras { position: relative; height: 180px; }
+.est-guias { position: absolute; left: 28px; right: 0; top: 20px; pointer-events: none; }
+.est-guias span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid rgba(17, 17, 17, 0.12);
+}
+.est-guias i {
+  position: absolute;
+  right: calc(100% + 6px);
+  top: -7px;
+  font-family: var(--fuente-mono);
+  font-size: 10px;
+  font-style: normal;
+  color: #555;
+}
+.est-barras {
+  display: grid;
+  grid-template-columns: repeat(var(--columnas), 1fr);
+  border-bottom: 2px solid var(--tinta);   /* base plana */
+}
+.est-col {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  padding: 0 1px;                /* 2px de aire entre columnas */
+  background: none;
+  border: none;
+  border-radius: 4px 4px 0 0;
+  cursor: var(--cursor-flecha), pointer;
+}
+.est-col:hover, .est-col.marcada { background: rgba(17, 17, 17, 0.06); }
+.est-col:focus-visible { outline: 2px solid var(--tinta); outline-offset: -2px; }
+.est-col-barra {
+  position: relative;
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+  background: var(--tinta);
+  border-radius: 4px 4px 0 0;
+}
+.est-col-barra.cero { min-height: 0; }
+.est-col-valor {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+.est-ejes {
+  display: grid;
+  grid-template-columns: repeat(var(--columnas), 1fr);
+  margin-top: 6px;
+  font-family: var(--fuente-mono);
+  font-size: 11px;
+  text-align: center;
+}
+.est-columnas.muchas .est-ejes span { font-size: 10px; overflow: hidden; }
+.est-tooltip {
+  position: absolute;
+  z-index: 5;
+  max-width: 260px;
+  padding: 6px 10px;
+  background: var(--papel-claro);
+  border: 2px solid var(--tinta);
+  border-radius: var(--radio);
+  box-shadow: 2px 2px 0 var(--tinta);
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Barras horizontales (por categoría y géneros) */
+.est-horizontales { display: flex; flex-direction: column; gap: 8px; }
+.est-fila {
+  display: grid;
+  grid-template-columns: 130px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.est-fila-nombre { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.est-fila-pista {
+  display: flex;
+  height: 24px;
+  border-left: 2px solid var(--tinta);   /* base plana */
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(17, 17, 17, 0.12) calc(25% - 1px) 25%);
+}
+.est-fila-barra {
+  height: 18px;
+  align-self: center;
+  min-width: 2px;
+  background: var(--tinta);
+  border-radius: 0 4px 4px 0;
+}
+.est-fila-valor { font-family: var(--fuente-mono); font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+/* "Ver como tabla" */
+.est-tabla { margin-top: 12px; font-family: var(--fuente-mono); font-size: 12px; }
+.est-tabla summary { cursor: var(--cursor-flecha), pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; width: fit-content; }
+.est-tabla table { margin-top: 8px; border-collapse: collapse; width: 100%; max-width: 520px; }
+.est-tabla th, .est-tabla td { padding: 4px 8px; border-bottom: 1px solid rgba(17, 17, 17, 0.15); text-align: left; }
+.est-tabla td:nth-child(2) { text-align: right; width: 70px; }
+.est-tabla th:nth-child(2) { text-align: right; }
+
+/* Favoritas */
+.est-favoritas { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 16px; }
+.est-favorita {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  font-family: var(--fuente-texto);
+  color: var(--tinta);
+  cursor: var(--cursor-flecha), pointer;
+  transition: transform 0.2s cubic-bezier(.34, 1.56, .64, 1);
+}
+.est-favorita:hover, .est-favorita:focus-visible { transform: translateY(-4px); }
+.est-favorita-portada {
+  aspect-ratio: 2 / 3;
+  background: var(--papel-oscuro) center / cover no-repeat;
+  border: var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-chica);
+}
+.est-favorita-titulo { font-weight: 700; font-size: 13px; line-height: 1.2; }
+.est-favorita-cat { font-family: var(--fuente-mono); font-size: 11px; }
+@media (max-width: 760px) {
+  .est-fila { grid-template-columns: 92px 1fr auto; }
+  .est-cifras { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .est-cifra { padding: 10px; }
+  .est-cifra-valor { font-size: 22px; }
+  .est-cifra-etiqueta { font-size: 10px; }
+  .cat-estadisticas .cat-nombre { font-size: 22px; }
+  .est-guias, .est-barras { height: 150px; }
+}
+
 /* ---------- PANTALLAS CHICAS ----------
    Archivador cerrado: las carpetas se apilan hacia abajo (acostadas, con
-   el nombre en horizontal). Abierta: la fila de pestañas se desliza. */
+   el nombre en horizontal). Abierta: las pestañas pasan a ser pastillas. */
 @media (max-width: 760px) {
   body { padding: 30px 14px 18px; }
   .ventana { width: 100%; min-width: 0; height: 88vh; box-shadow: 7px 7px 0 var(--tinta); }
@@ -1765,7 +2374,7 @@ label.login-etiqueta { display: block; }   /* como las <p>: alineada a la izquie
   .lista-categorias { padding-right: 0; }
   .cat-item { border-radius: 0 var(--radio) var(--radio) var(--radio); }
   .cat-pestana {
-    left: calc(-3px + var(--i, 0) * 11%);
+    left: calc(-3px + var(--i, 0) * 8.5%);
     top: auto;
     bottom: 100%;
     height: auto;
@@ -1796,8 +2405,37 @@ label.login-etiqueta { display: block; }   /* como las <p>: alineada a la izquie
   .cat-meta { border-top: none; padding-top: 0; text-align: right; align-self: center; }
 
   .carpeta-abierta .archivador { padding: 0 12px; overflow: visible; }
-  .carpeta-abierta .lista-categorias { flex-direction: row; align-items: flex-end; gap: 4px; }
+  /* Abierta en el teléfono: las pestañas pasan a ser pastillas chicas que
+     se acomodan en filas; la abierta va en negro con letras de su color. */
+  .carpeta-abierta .archivador { box-shadow: inset 0 -3px 0 var(--tinta); }
+  .carpeta-abierta .lista-categorias {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 0 12px;
+  }
   .carpeta-abierta .cat-item { height: auto; }
+  .carpeta-abierta .cat-item:hover,
+  .carpeta-abierta .cat-item:focus-visible { transform: translateY(-2px); }
+  .carpeta-abierta .cat-pestana,
+  .carpeta-abierta .cat-item:not(.activa) .cat-pestana {
+    padding: 4px 11px;
+    border: 2px solid var(--tinta);
+    border-radius: 999px;
+    font-size: 11px;
+  }
+  .carpeta-abierta .cat-item.activa .cat-pestana {
+    padding: 4px 11px;
+    background: var(--tinta);
+    color: var(--acento);
+    border: 2px solid var(--tinta);
+    box-shadow: 2px 2px 0 var(--tinta);
+  }
+  .carpeta-abierta .cat-item.activa .cat-codigo { display: none; }
+  /* Buscador en su propia fila, a lo ancho, debajo de "+ agregar" y Filtros. */
+  .galeria-herramientas { flex-wrap: wrap; }
+  .galeria-herramientas #btn-agregar { margin-right: auto; }
+  .buscador { order: 3; flex-basis: 100%; }
   .carpeta-abierta .contenido { padding: 18px 16px 24px; }
   .contenido-header-derecha { width: 100%; justify-content: space-between; }
   .grid-cards { grid-template-columns: 1fr; }

@@ -74,8 +74,10 @@ const camposExtra = {
   // estrellas de la serie son el PROMEDIO de esas notas (promedioTemporadas).
   // La clave "director" es la misma que usaban las series antes (cuando
   // tomaban los campos de películas), así no se pierde lo ya anotado.
+  // Se ve como "Creador/a" (en series es quien la crea), pero la clave sigue
+  // siendo "director".
   series: [
-    { id: "director", icono: "persona", etiqueta: "Director/a" },
+    { id: "director", icono: "persona", etiqueta: "Creador/a" },
     { id: "plataforma", icono: "etiqueta", etiqueta: "Plataforma / canal" },
     { id: "pais", icono: "bandera", etiqueta: "País" },
     { id: "emision", icono: "calendario", etiqueta: "Fecha de emisión" },
@@ -182,10 +184,29 @@ function conUnidad(valor, singular, plural) {
   return /^\d+([.,]\d+)?$/.test(valor) ? valor + " " + (valor === "1" ? singular : plural) : valor;
 }
 
-// Escapa un texto para meterlo dentro del HTML (las citas pueden traer
-// comillas, "<" o "&" y no quiero que rompan la página).
+// Escapa un texto para meterlo dentro del HTML (con innerHTML): TODO lo
+// que escribo yo (títulos, sinopsis, comentarios, detalles, géneros,
+// fechas, citas) pasa por acá, también dentro de atributos (value="",
+// data-genero=""). Así un "<" o unas comillas no rompen la página ni
+// pueden meter código.
 function escaparHTML(s) {
-  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// Un link de portada para meterlo en style="background-image:url('...')":
+// cambia comillas, paréntesis, barras invertidas, espacios y saltos de
+// línea por su código %, para que no pueda "salirse" del url('...').
+function urlParaCSS(link) {
+  return String(link || "").replace(/['"()\\\s]/g, function (c) {
+    return "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
+  });
+}
+
+// Color de una etiqueta (viene de la base de datos): solo un #hex válido.
+function colorSeguro(color) {
+  return /^#[0-9a-f]{3,8}$/i.test(String(color || "")) ? color : "#e5e5e5";
 }
 
 // Etiqueta para "¿cuándo la consumí?" - cambia según la categoría (una
@@ -318,10 +339,10 @@ async function obtenerOCrearGenero(nombre) {
   return tag;
 }
 
-// Escapa comillas y "&" para poder meter texto dentro de value="...".
-// Sin esto, si un título tuviera comillas, rompería el HTML del input.
+// Para meter texto dentro de value="..." (es lo mismo que escaparHTML;
+// el nombre queda por claridad en el formulario).
 function escaparAtributo(s) {
-  return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return escaparHTML(s);
 }
 
 // Íconos chicos para cada fila del formulario (estilo lista de propiedades).
@@ -411,15 +432,26 @@ function construirSidebar() {
       +   '<span class="cat-nombre">' + c.nombre + '</span>'
       +   '<span class="cat-meta">FILE_' + numero + '<br>ARCHIVO</span>'
       + '</span></li>';
-  }).join("");
+  }).join("")
+    // La última carpeta no es una categoría: son las estadísticas de todas.
+    // Su pestaña dice solo "estadísticas" (con el código adelante era tan
+    // larga que se salía por abajo del archivador).
+    + '<li class="cat-item cat-estadisticas" data-cat="' + CAT_ESTADISTICAS + '" tabindex="0" style="--i:' + categorias.length + '">'
+    + '<span class="cat-pestana">estadísticas</span>'
+    + '<span class="cat-cuerpo">'
+    +   '<span class="cat-icono">' + iconoEstadisticas + '</span>'
+    +   '<span class="cat-nombre">Estadísticas</span>'
+    +   '<span class="cat-meta">TODO<br>ARCHIVO</span>'
+    + '</span></li>';
 
   listaCategorias.querySelectorAll(".cat-item").forEach(function (li) {
-    li.addEventListener("click", function () { abrirCategoria(li.dataset.cat); });
+    // Abrir una carpeta = ir a su dirección (#libros); mostrarRuta hace el resto.
+    li.addEventListener("click", function () { irA({ cat: li.dataset.cat, vista: "galeria" }); });
     li.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirCategoria(li.dataset.cat); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); irA({ cat: li.dataset.cat, vista: "galeria" }); }
     });
   });
-  document.getElementById("btn-cerrar-carpeta").addEventListener("click", cerrarCarpeta);
+  document.getElementById("btn-cerrar-carpeta").addEventListener("click", function () { irA({ cat: null, vista: "inicio" }); });
   document.getElementById("btn-corazon").addEventListener("click", abrirAvisoSecreto);
 }
 
@@ -533,8 +565,8 @@ function etiquetasHTML(nombres) {
   if (!nombres || nombres.length === 0) return "—";
   return nombres.map(function (n) {
     const tag = generosDisponibles.find(function (g) { return g.nombre === n; });
-    const color = tag ? tag.color : "#e5e5e5";   // por si el género se borró y ya no está en la lista
-    return '<span class="etiqueta-genero" style="background:' + color + '">' + n + '</span>';
+    const color = colorSeguro(tag ? tag.color : "");   // gris si el género se borró y ya no está en la lista
+    return '<span class="etiqueta-genero" style="background:' + color + '">' + escaparHTML(n) + '</span>';
   }).join(" ");
 }
 // Edición (formulario): todas las etiquetas existentes, marcando las elegidas.
@@ -588,8 +620,8 @@ function renderEtiquetasFormulario() {
   cont.innerHTML = generosDisponibles.map(function (g) {
     const activa = generosSeleccionados.indexOf(g.nombre) !== -1;
     return '<span class="etiqueta-genero' + (activa ? " activa" : " inactiva") + '" data-genero="'
-      + g.nombre + '" style="background:' + g.color + '">' + g.nombre
-      + '<span class="etiqueta-quitar" data-quitar="' + g.nombre + '" title="Eliminar etiqueta">×</span>'
+      + escaparHTML(g.nombre) + '" style="background:' + colorSeguro(g.color) + '">' + escaparHTML(g.nombre)
+      + '<span class="etiqueta-quitar" data-quitar="' + escaparHTML(g.nombre) + '" title="Eliminar etiqueta">×</span>'
       + '</span>';
   }).join("");
 }
@@ -613,10 +645,160 @@ async function eliminarGenero(nombre) {
   renderEtiquetasFormulario();
 }
 
+// ===== NAVEGACIÓN: LA DIRECCIÓN EN EL # =====
+// Cada vista deja su dirección en el # de la URL, así el botón "atrás" del
+// teléfono vuelve a la vista anterior (en vez de cerrar la página) y
+// recargar o compartir el link abre esa misma vista:
+//   (nada) = archivador · #libros = galería · #libros/ficha/12 = ficha
+//   #libros/editar/12 = editar · #libros/nueva = entrada nueva
+// Cada paso queda en el historial del navegador (history.pushState), y en
+// history.state guardo cuántos pasos hay hasta la galería ("pasos") y, en
+// la galería, la altura del scroll ("scroll"). "← volver", "Cancelar",
+// "Guardar" y "Eliminar" RETROCEDEN en el historial (history.go(-n)) en
+// vez de amontonar páginas nuevas.
+history.scrollRestoration = "manual";   // el scroll lo devuelvo yo (está en #contenido, no en la ventana)
+
+// "#libros/ficha/12" -> { cat: "libros", vista: "ficha", id: "12" }
+function parsearRuta(hash) {
+  const partes = String(hash || "").replace(/^#/, "").split("/");
+  if (partes[0] === CAT_ESTADISTICAS) return { cat: CAT_ESTADISTICAS, vista: "estadisticas" };
+  const cat = categorias.some(function (c) { return c.id === partes[0]; }) ? partes[0] : null;
+  if (!cat) return { cat: null, vista: "inicio" };
+  if ((partes[1] === "ficha" || partes[1] === "editar") && partes[2]) return { cat: cat, vista: partes[1], id: partes[2] };
+  if (partes[1] === "nueva") return { cat: cat, vista: "nueva" };
+  return { cat: cat, vista: "galeria" };
+}
+
+// La dirección completa de una ruta (sin categoría: la página sin #).
+// Siempre la dirección completa de ESTA página (no solo "#..."), para que
+// no dependa de cómo se resuelvan las direcciones relativas.
+function urlDe(r) {
+  const pagina = location.pathname + location.search;
+  if (!r.cat) return pagina;
+  if (r.cat === CAT_ESTADISTICAS) return pagina + "#" + CAT_ESTADISTICAS;
+  if (r.vista === "ficha" || r.vista === "editar") return pagina + "#" + r.cat + "/" + r.vista + "/" + r.id;
+  if (r.vista === "nueva") return pagina + "#" + r.cat + "/nueva";
+  return pagina + "#" + r.cat;
+}
+
+// Cuántos pasos de historial hay desde esta vista hasta su galería.
+function pasosHastaGaleria(r) {
+  return { ficha: 1, nueva: 1, editar: 2 }[r.vista] || 0;
+}
+
+// Sin clave, editar muestra la ficha y "nueva" muestra la galería.
+function rutaPermitida(r) {
+  if (puedeEscribir()) return r;
+  if (r.vista === "editar") return { cat: r.cat, vista: "ficha", id: r.id };
+  if (r.vista === "nueva") return { cat: r.cat, vista: "galeria" };
+  return r;
+}
+
+// Si estoy en la galería (o en estadísticas), anoto su scroll en su paso del historial, para
+// volver a esa misma altura cuando regrese (con "atrás" o con "← volver").
+function guardarScrollGaleria() {
+  const vista = parsearRuta(location.hash).vista;
+  if (vista !== "galeria" && vista !== "estadisticas") return;
+  history.replaceState(Object.assign({}, history.state, { scroll: contenido.scrollTop }), "", location.href);
+}
+
+// Ir a otra vista: un paso nuevo en el historial.
+function irA(r) {
+  r = rutaPermitida(r);
+  if (urlDe(r) === urlDe(parsearRuta(location.hash))) return;   // ya estoy ahí
+  guardarScrollGaleria();
+  history.pushState({ pasos: pasosHastaGaleria(r) }, "", urlDe(r));
+  mostrarRuta();
+}
+
+// Retroceder n pasos (lo dibuja el listener de "popstate"). Si el
+// historial no tiene esos pasos (raro), reemplazo la vista por "destino".
+function retroceder(n, destino) {
+  const st = history.state;
+  if (n > 0 && st && st.pasos >= n) { history.go(-n); return; }
+  history.replaceState({ pasos: pasosHastaGaleria(destino) }, "", urlDe(destino));
+  mostrarRuta();
+}
+function volverAGaleria() {
+  retroceder(pasosHastaGaleria(parsearRuta(location.hash)), { cat: categoriaActual, vista: "galeria" });
+}
+
+// "Atrás" / "adelante" del navegador o del teléfono.
+window.addEventListener("popstate", function () { mostrarRuta(); });
+
+// Dibuja la vista que dice la dirección actual.
+function mostrarRuta() {
+  cerrarCalendario();   // por si quedó abierto al ir "atrás"
+  cerrarTapaFlotante(true);
+  const pedida = parsearRuta(location.hash);
+  const r = rutaPermitida(pedida);
+  if (r !== pedida) history.replaceState({ pasos: pasosHastaGaleria(r) }, "", urlDe(r));
+  if (!r.cat) { if (categoriaActual) cerrarCarpeta(); return; }
+  if (r.cat !== categoriaActual) { abrirCategoria(r.cat, r); return; }
+  mostrarVista(r);
+}
+
+// Posición de una entrada en entradasActuales según su id (o -1).
+function indicePorId(id) {
+  return entradasActuales.findIndex(function (p) { return String(p.id) === String(id); });
+}
+
+// Dibuja una vista de la categoría que ya está abierta.
+async function mostrarVista(r) {
+  if (r.vista === "estadisticas") return mostrarEstadisticas();
+  if (r.vista === "galeria") {
+    const st = history.state;
+    if (st && typeof st.scroll === "number") posicionGaleria = st.scroll;
+    return mostrarGaleria();
+  }
+  if (r.vista === "nueva") return mostrarFormulario();
+  // Ficha o editar: necesito tener las entradas (si vengo de un link o de
+  // recargar la página, todavía no las pedí).
+  let i = indicePorId(r.id);
+  if (i === -1) {
+    galeria.innerHTML = '<p class="vacio">Cargando...</p>';
+    try {
+      await recargarEntradasActuales();
+    } catch (e) {
+      if (categoriaActual === r.cat) galeria.innerHTML = errorDeCargaHTML();
+      return;
+    }
+    if (categoriaActual !== r.cat) return;
+    contadorEntradas.textContent = "Entradas: [" + entradasActuales.length + "]";
+    i = indicePorId(r.id);
+    if (i === -1) {   // esa entrada ya no existe: a la galería
+      history.replaceState({ pasos: 0 }, "", urlDe({ cat: r.cat, vista: "galeria" }));
+      return mostrarGaleria();
+    }
+  }
+  if (r.vista === "ficha") mostrarFicha(i); else mostrarFormulario(i);
+}
+
+// Al arrancar (después del inicio de sesión): si el link apunta a una
+// ficha o al editor, armo los pasos de antes (galería -> ficha -> editar)
+// para que "atrás" y "← volver" tengan adónde ir. Si es una recarga, el
+// historial ya los tiene (history.state sobrevive a la recarga).
+function iniciarRuta() {
+  const r = rutaPermitida(parsearRuta(location.hash));
+  const pasos = pasosHastaGaleria(r);
+  const st = history.state;
+  if (st && st.pasos === pasos) { mostrarRuta(); return; }   // recarga: ya está armado
+  if (r.cat && pasos > 0) {
+    history.replaceState({ pasos: 0 }, "", urlDe({ cat: r.cat, vista: "galeria" }));
+    if (r.vista === "editar") history.pushState({ pasos: 1 }, "", urlDe({ cat: r.cat, vista: "ficha", id: r.id }));
+    history.pushState({ pasos: pasos }, "", urlDe(r));
+  } else {
+    history.replaceState({ pasos: 0 }, "", urlDe(r));
+  }
+  mostrarRuta();
+}
+
 // ===== ABRIR CATEGORÍA Y GALERÍA =====
-// Se llama al hacer clic en una categoría del sidebar.
-async function abrirCategoria(cat) {
-  if (cat === categoriaActual) return;   // ya está desplegada
+// La llama mostrarRuta cuando la dirección pide otra categoría. "r" es la
+// vista a mostrar cuando termine de cargar (por defecto, la galería).
+async function abrirCategoria(cat, r) {
+  r = r || { cat: cat, vista: "galeria" };
+  if (cat === categoriaActual) { mostrarVista(r); return; }   // ya está desplegada
   // Si venía del archivador cerrado, la carpeta clickeada es la que "crece"
   // hasta ser el contenido (clase "origen" -> view-transition-name en CSS).
   const liOrigen = categoriaActual ? null : liDeCategoria(cat);
@@ -624,6 +806,8 @@ async function abrirCategoria(cat) {
   conTransicion(function () {
     if (liOrigen) liOrigen.classList.remove("origen");
     categoriaActual = cat;
+    entradasActuales = [];    // las de la carpeta anterior ya no sirven
+    filtros = filtrosVacios(); // los filtros son de cada carpeta: se borran al cambiar
     posicionGaleria = null;   // categoría recién abierta: la galería parte desde arriba
     marcarCategoriaActiva();
     // Dejo el contenido listo con el título nuevo para que la "foto" de
@@ -635,26 +819,30 @@ async function abrirCategoria(cat) {
   // Los géneros son independientes por categoría (Libros no ve las
   // etiquetas de Películas, ni al revés) - por eso hay que volver a
   // pedirlos cada vez que cambio de categoría, no solo una vez al arrancar.
-  try {
-    await cargarGeneros(cat);
-  } catch (e) {
-    if (categoriaActual === cat) galeria.innerHTML = errorDeCargaHTML();
-    return;
+  // (Estadísticas no tiene géneros propios: junta los de todas.)
+  if (cat !== CAT_ESTADISTICAS) {
+    try {
+      await cargarGeneros(cat);
+    } catch (e) {
+      if (categoriaActual === cat) galeria.innerHTML = errorDeCargaHTML();
+      return;
+    }
   }
-  if (categoriaActual === cat) mostrarGaleria();   // por si se cerró mientras cargaba
+  if (categoriaActual === cat) mostrarVista(r);   // por si se cerró mientras cargaba
 }
 
-// Botón "Reintentar" de la pantalla de error: vuelve a pedir todo.
+// Botón "Reintentar" de la pantalla de error: vuelve a pedir todo y dibuja
+// la vista que dice la dirección.
 async function reintentarCarga() {
   const cat = categoriaActual;
   galeria.innerHTML = '<p class="vacio">Cargando...</p>';
   try {
-    await cargarGeneros(cat);
+    if (cat !== CAT_ESTADISTICAS) await cargarGeneros(cat);
   } catch (e) {
     if (categoriaActual === cat) galeria.innerHTML = errorDeCargaHTML();
     return;
   }
-  if (categoriaActual === cat) mostrarGaleria();
+  if (categoriaActual === cat) mostrarVista(rutaPermitida(parsearRuta(location.hash)));
 }
 
 // "Traductor" entre lo que devuelve Postgres y lo que espera mi HTML:
@@ -722,89 +910,712 @@ async function mostrarGaleria() {
   if (categoriaActual !== cat) return;   // se cambió de carpeta mientras cargaba
 
   contadorEntradas.textContent = "Entradas: [" + entradasActuales.length + "]";
-  let html = '<button class="btn-retro" id="btn-agregar">+ agregar</button>';
 
-  if (entradasActuales.length === 0) {
-    html += '<p class="vacio">Todavía no hay nada aquí. ¡Pronto!</p>';
-  } else {
-    // El "subtítulo" de la tarjeta (bajo el título) es el PRIMER campo extra
-    // de esta categoría - director para películas, autor para libros, etc.
-    // Se calcula una sola vez acá afuera porque es el mismo para todas las
-    // tarjetas de esta pasada (no cambia de una a otra, solo el valor).
-    const campoSubtitulo = camposExtraDe(categoriaActual)[0];
-    // Misma etiqueta que ya usan la ficha y el formulario ("vi" para
-    // películas, "leí" para libros) - antes acá quedó fija por error.
-    const etiquetaFV = etiquetaFechaVistaDe(categoriaActual);
-    // FILE_01, FILE_02...: según la POSICIÓN en la grilla, contando desde
-    // abajo: la última tarjeta es FILE_01 y la de más arriba la más alta.
-    // Como al reordenar se redibuja todo, el número sigue a la posición.
-    html += '<div class="grid-cards">' + entradasActuales.map(function (p, i) {
-      // data-index nos permite saber qué película se clickeó (es la posición
-      // dentro de entradasActuales, no el id real de la base de datos).
-      // Cuando hay foto, apilo DOS fondos en la misma declaración (separados
-      // por coma): el punteado va PRIMERO en la lista (queda arriba, semi-
-      // transparente gracias al rgba) y la foto real va SEGUNDA (queda
-      // debajo, se ve a través del punteado). Cada valor de
-      // background-size/position "hace pareja" con la imagen de fondo que
-      // está en su mismo orden dentro de la lista.
-      // Mismo posicionX/posicionY que la ficha (antes era "center" fijo acá).
-      const fondo = p.portada
-        ? 'style="background-image:radial-gradient(rgba(20,20,20,0.18) 1.1px, transparent 1.3px), url(\'' + p.portada + '\');background-size:5px 5px, cover;background-position:0 0, ' + p.posicionX + '% ' + p.posicionY + '%"'
-        : '';
-      const valorSubtitulo = campoSubtitulo ? p.detalles[campoSubtitulo.id] : "";
-      const autor = valorSubtitulo ? '<p class="card-autor">' + valorSubtitulo + '</p>' : '';
-      const sinopsis = p.sinopsis ? '<p class="card-sinopsis">' + p.sinopsis + '</p>' : '';
-      const fechaVista = (p.fechaVista && etiquetaFV) ? '<p class="card-fecha-vista">' + etiquetaFV + ': ' + p.fechaVista + '</p>' : '';
-      // Resumen bajo el subtítulo, solo con lo anotado:
-      // series/anime "38 capítulos · 2 temporadas · Netflix",
-      // mangas "12 tomos · 110 capítulos", juegos "42 horas · PC".
-      const nTemp = (p.detalles.temporadas || []).length;
-      const partes = [
-        conUnidad(p.detalles.tomos, "tomo", "tomos"),
-        conUnidad(p.detalles.capitulos, "capítulo", "capítulos"),
-        nTemp ? nTemp + (nTemp === 1 ? " temporada" : " temporadas") : "",
-        conUnidad(p.detalles.horas, "hora", "horas"),
-        p.detalles.plataforma || ""
-      ].filter(Boolean);
-      const resumenSerie = partes.length ? '<p class="card-resumen">' + escaparHTML(partes.join(" · ")) + '</p>' : '';
-      // La portada es "draggable=false" para que arrastrar el ícono (para
-      // reposicionar la foto) no dispare el arrastre nativo que reordena la
-      // tarjeta entera (ver "ARRASTRAR Y SOLTAR TARJETAS" más abajo).
-      // En libros la tarjeta es solo el libro y la pestaña FILE_ va pegada a
-      // la tapa, por eso la portada también lleva su data-file.
-      // Sin foto, el título va "impreso" en la tapa (solo se ve en libros,
-      // ver style.css).
-      const numeroFile = String(entradasActuales.length - i).padStart(2, "0");
-      // Solo se puede reordenar arrastrando con la clave puesta.
-      return '<div class="card" data-index="' + i + '" data-file="' + numeroFile + '" draggable="' + (puedeEscribir() ? "true" : "false") + '">'
-        + '<div class="portada" draggable="false" data-file="' + numeroFile + '" ' + fondo + '>' + tituloImpresoHTML(p) + iconoMoverPortadaHTML(p) + '</div>'
-        + '<div class="card-info"><p class="card-titulo">' + p.titulo + '</p>'
-        + autor + resumenSerie + sinopsis
-        + '<div class="estrellas">' + estrellasHTML(p.estrellas) + '</div>'
-        + fechaVista
-        + '</div></div>';
-    }).join("") + '</div>';
-  }
+  // Arriba, en una sola línea: "+ agregar", el buscador y el botón Filtros
+  // (con su panel flotante). Debajo, las tarjetas: esas las dibuja
+  // pintarTarjetas(), que es lo único que se redibuja al buscar o filtrar
+  // (así no pierdo el cursor mientras escribo).
+  galeria.innerHTML =
+    '<div class="galeria-herramientas">'
+    +   '<button class="btn-retro" id="btn-agregar">+ agregar</button>'
+    +   '<label class="buscador">'
+    +     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg>'
+    +     '<input id="buscador" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar…" aria-label="Buscar" value="' + escaparAtributo(filtros.texto) + '">'
+    +   '</label>'
+    +   '<div class="filtros-envoltorio">'
+    +     '<button class="btn-retro btn-filtros" id="btn-filtros" aria-expanded="false" aria-haspopup="true"></button>'
+    +     '<div class="panel-filtros" id="panel-filtros" hidden></div>'
+    +   '</div>'
+    + '</div>'
+    + '<p class="filtros-resumen" id="filtros-resumen" hidden></p>'
+    + '<div id="tarjetas"></div>';
+  pintarTarjetas();
+  actualizarBotonFiltros();
 
-  galeria.innerHTML = html;
   // Si venía de una ficha (volver, guardar, eliminar), vuelvo a la altura
   // en que estaba la galería, en vez de quedar arriba de todo.
   if (posicionGaleria !== null) {
     contenido.scrollTop = posicionGaleria;
     posicionGaleria = null;
   }
-  document.getElementById("btn-agregar").addEventListener("click", function () { mostrarFormulario(); });
+  document.getElementById("btn-agregar").addEventListener("click", function () { irA({ cat: categoriaActual, vista: "nueva" }); });
+  const buscador = document.getElementById("buscador");
+  buscador.addEventListener("input", function () {
+    filtros.texto = buscador.value;
+    pintarTarjetas();
+  });
+  buscador.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.stopPropagation(); buscador.value = ""; filtros.texto = ""; pintarTarjetas(); }
+  });
+  document.getElementById("btn-filtros").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (document.getElementById("panel-filtros").hidden) abrirPanelFiltros(); else cerrarPanelFiltros();
+  });
+}
+
+// Una tarjeta de la grilla. "i" es su posición en entradasActuales (no en
+// la lista filtrada): la usan los clics y el reordenar.
+function tarjetaHTML(p, i) {
+  // El "subtítulo" de la tarjeta (bajo el título) es el PRIMER campo extra
+  // de esta categoría - director para películas, autor para libros, etc.
+  const campoSubtitulo = camposExtraDe(categoriaActual)[0];
+  // Cuando hay foto, apilo DOS fondos en la misma declaración (separados
+  // por coma): el punteado va PRIMERO en la lista (queda arriba, semi-
+  // transparente gracias al rgba) y la foto real va SEGUNDA (queda
+  // debajo, se ve a través del punteado). Cada valor de
+  // background-size/position "hace pareja" con la imagen de fondo que
+  // está en su mismo orden dentro de la lista.
+  const fondo = p.portada
+    ? 'style="background-image:radial-gradient(rgba(20,20,20,0.18) 1.1px, transparent 1.3px), url(\'' + urlParaCSS(p.portada) + '\');background-size:5px 5px, cover;background-position:0 0, ' + p.posicionX + '% ' + p.posicionY + '%"'
+    : '';
+  const valorSubtitulo = campoSubtitulo ? p.detalles[campoSubtitulo.id] : "";
+  const autor = valorSubtitulo ? '<p class="card-autor">' + escaparHTML(valorSubtitulo) + '</p>' : '';
+  const sinopsis = p.sinopsis ? '<p class="card-sinopsis">' + escaparHTML(p.sinopsis) + '</p>' : '';
+  const textoFecha = textoFechaTarjeta(p);
+  const fechaVista = textoFecha ? '<p class="card-fecha-vista">' + escaparHTML(textoFecha) + '</p>' : '';
+  // Resumen bajo el subtítulo, solo con lo anotado:
+  // series/anime "38 capítulos · 2 temporadas · Netflix",
+  // mangas "12 tomos · 110 capítulos", juegos "42 horas · PC".
+  const nTemp = (p.detalles.temporadas || []).length;
+  const partes = [
+    conUnidad(p.detalles.tomos, "tomo", "tomos"),
+    conUnidad(p.detalles.capitulos, "capítulo", "capítulos"),
+    nTemp ? nTemp + (nTemp === 1 ? " temporada" : " temporadas") : "",
+    conUnidad(p.detalles.horas, "hora", "horas"),
+    p.detalles.plataforma || ""
+  ].filter(Boolean);
+  const resumenSerie = partes.length ? '<p class="card-resumen">' + escaparHTML(partes.join(" · ")) + '</p>' : '';
+  // FILE_01, FILE_02...: según la POSICIÓN en la grilla completa, contando
+  // desde abajo (la última tarjeta es FILE_01). En libros la pestaña FILE_
+  // va pegada a la tapa, por eso la portada también lleva su data-file.
+  // La portada es "draggable=false" para que arrastrar el ícono de mover
+  // la foto no reordene la tarjeta entera. Sin foto, el título va
+  // "impreso" en la tapa (solo se ve en libros, ver style.css).
+  const numeroFile = String(entradasActuales.length - i).padStart(2, "0");
+  // Solo se puede reordenar arrastrando con la clave puesta y sin filtros.
+  const arrastrable = puedeEscribir() && reordenarPermitido();
+  const portada = '<div class="portada" draggable="false" data-file="' + numeroFile + '" ' + fondo + '>' + tituloImpresoHTML(p) + iconoMoverPortadaHTML(p) + '</div>';
+  // En libros, la tapa va dentro de un "libro" con una página debajo: al
+  // pasar el mouse la tapa se abre y deja ver la página (ver style.css).
+  const tapa = categoriaActual === "libros"
+    ? '<div class="libro" data-file="' + numeroFile + '">' + paginaLibroHTML(p) + portada + '</div>'
+    : portada;
+  return '<div class="card" data-index="' + i + '" data-file="' + numeroFile + '" draggable="' + (arrastrable ? "true" : "false") + '">'
+    + tapa
+    + '<div class="card-info"><p class="card-titulo">' + escaparHTML(p.titulo) + '</p>'
+    + autor + resumenSerie + sinopsis
+    + '<div class="estrellas">' + estrellasHTML(p.estrellas) + '</div>'
+    + fechaVista
+    + '</div></div>';
+}
+
+// Dibuja SOLO las tarjetas (las que pasan el buscador y los filtros, en
+// el orden elegido), más el "3 de 40 entradas" si hay algo filtrando.
+function pintarTarjetas() {
+  const cont = document.getElementById("tarjetas");
+  if (!cont) return;
+  cerrarTapaFlotante(true);    // si había un libro abierto, su tarjeta va a desaparecer
+  portadaEnModoMover = null;
+  const resumen = document.getElementById("filtros-resumen");
+  if (entradasActuales.length === 0) {
+    cont.innerHTML = '<p class="vacio">Todavía no hay nada aquí. ¡Pronto!</p>';
+    resumen.hidden = true;
+    return;
+  }
+  const visibles = entradasFiltradas();   // [{ p, i }]
+  const filtrando = hayFiltrosQueOcultan();
+  resumen.hidden = !filtrando;
+  resumen.textContent = visibles.length + " de " + entradasActuales.length + (entradasActuales.length === 1 ? " entrada" : " entradas");
+  cont.innerHTML = visibles.length
+    ? '<div class="grid-cards">' + visibles.map(function (v) { return tarjetaHTML(v.p, v.i); }).join("") + '</div>'
+    : '<p class="vacio">Nada coincide con la búsqueda o los filtros.</p>';
   // Una portada por tarjeta (las que no tienen foto, activarModoMoverPortada
   // no hace nada con ellas).
-  document.querySelectorAll(".card .portada").forEach(function (el) {
-    const card = el.closest(".card");
-    const p = entradasActuales[parseInt(card.dataset.index)];
+  cont.querySelectorAll(".card .portada").forEach(function (el) {
+    const p = entradasActuales[parseInt(el.closest(".card").dataset.index)];
     if (p) activarModoMoverPortada(el, p);
   });
 }
 
+// ===== BUSCADOR Y FILTROS =====
+// Se mantienen al entrar a una ficha y volver (viven en esta variable), y
+// se borran al cambiar de categoría (ver abrirCategoria).
+function filtrosVacios() {
+  return { texto: "", genero: "", estrellas: 0, anio: "", estado: "", orden: "propio" };
+}
+let filtros = filtrosVacios();
+
+const ordenesGaleria = [
+  { id: "propio", nombre: "Mi orden" },
+  { id: "titulo", nombre: "Título A-Z" },
+  { id: "estrellas", nombre: "Más estrellas" },
+  { id: "recientes", nombre: "Últimas agregadas" }
+];
+
+// Minúsculas y sin tildes: "Páramo" -> "paramo".
+function normalizarTexto(s) {
+  return String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+// Todo el texto donde busca el buscador: título, título en español, géneros y todos
+// los datos de los detalles (autor/a, director/a, editorial, temporadas...).
+function textoBuscable(p) {
+  const partes = [p.titulo, p.tituloEs].concat(p.generos || []);
+  (function juntar(v) {
+    if (v == null) return;
+    if (typeof v === "object") { Object.keys(v).forEach(function (k) { juntar(v[k]); }); return; }
+    partes.push(String(v));
+  })(p.detalles);
+  return normalizarTexto(partes.join(" "));
+}
+
+// Las estrellas que cuentan (en series/anime con temporadas, el promedio).
+function estrellasDe(p) {
+  const prom = usaTemporadas(categoriaActual) ? promedioTemporadas(p.detalles.temporadas) : null;
+  return prom ? prom.estrellas : (Number(p.estrellas) || 0);
+}
+
+// ¿Hay algo que deje entradas afuera? (búsqueda o filtros; el orden no cuenta)
+function hayFiltrosQueOcultan() {
+  return filtros.texto.trim() !== "" || filtros.genero !== "" || filtros.estrellas > 0 || filtros.anio !== "" || filtros.estado !== "";
+}
+// Cuántos filtros del panel hay puestos (para "Filtros · 2").
+function cantidadFiltros() {
+  return [filtros.genero !== "", filtros.estrellas > 0, filtros.anio !== "", filtros.estado !== "", filtros.orden !== "propio"].filter(Boolean).length;
+}
+// Reordenar arrastrando solo tiene sentido viendo TODO en MI orden.
+function reordenarPermitido() {
+  return !hayFiltrosQueOcultan() && filtros.orden === "propio";
+}
+
+// Las entradas que pasan el buscador y los filtros, ya ordenadas.
+// Devuelve [{ p, i }] con "i" = posición original en entradasActuales.
+function entradasFiltradas() {
+  const palabras = normalizarTexto(filtros.texto).split(/\s+/).filter(Boolean);
+  const lista = entradasActuales.map(function (p, i) { return { p: p, i: i }; }).filter(function (v) {
+    const p = v.p;
+    if (palabras.length) {
+      const texto = textoBuscable(p);
+      if (!palabras.every(function (w) { return texto.indexOf(w) !== -1; })) return false;
+    }
+    if (filtros.genero && (p.generos || []).indexOf(filtros.genero) === -1) return false;
+    if (filtros.estrellas > 0 && estrellasDe(p) < filtros.estrellas) return false;
+    if (filtros.anio && String(anioDeEntrada(p)) !== filtros.anio) return false;
+    if (filtros.estado === "curso" && !estaEnCurso(p)) return false;
+    if (filtros.estado === "terminadas" && (estaEnCurso(p) || !tieneFin(p))) return false;
+    return true;
+  });
+  if (filtros.orden === "titulo") lista.sort(function (a, b) { return a.p.titulo.localeCompare(b.p.titulo, "es", { sensitivity: "base" }); });
+  else if (filtros.orden === "estrellas") lista.sort(function (a, b) { return estrellasDe(b.p) - estrellasDe(a.p) || a.i - b.i; });
+  else if (filtros.orden === "recientes") lista.sort(function (a, b) { return b.p.id - a.p.id; });
+  return lista;
+}
+
+// El botón "Filtros" dice cuántos hay puestos y cambia de color si hay alguno.
+function actualizarBotonFiltros() {
+  const boton = document.getElementById("btn-filtros");
+  if (!boton) return;
+  const n = cantidadFiltros();
+  boton.textContent = n ? "Filtros · " + n : "Filtros";
+  boton.classList.toggle("con-filtros", n > 0);
+}
+
+// Un grupo de opciones del panel ("Género", "Estrellas"...): pastillas.
+// Una fila del panel: nombre a la izquierda y un desplegable PROPIO (no el
+// <select> del navegador, que no se puede vestir con la estética del
+// blog). La lista que se abre tiene alto máximo y scroll, así el panel no
+// crece aunque haya muchos géneros o años. Si el filtro está puesto (no es
+// la primera opción), el botón va del color de la carpeta ("puesto").
+function filaFiltroHTML(titulo, clave, opciones) {
+  const actual = opciones.find(function (op) { return String(filtros[clave]) === String(op.valor); }) || opciones[0];
+  const puesto = actual !== opciones[0];
+  return '<div class="filtro-fila"><span class="filtro-titulo" id="ft-' + clave + '">' + titulo + '</span>'
+    + '<div class="desplegable" data-filtro="' + clave + '">'
+    +   '<button type="button" class="desplegable-boton' + (puesto ? " puesto" : "") + '" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="ft-' + clave + '">'
+    +     '<span class="desplegable-valor">' + escaparHTML(actual.nombre) + '</span>'
+    +     '<span class="desplegable-flecha" aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
+    +   '</button>'
+    +   '<ul class="desplegable-lista" role="listbox" aria-labelledby="ft-' + clave + '" hidden>'
+    +     opciones.map(function (op) {
+            const elegida = op === actual;
+            return '<li role="option" tabindex="-1" class="desplegable-opcion' + (elegida ? " elegida" : "") + '" aria-selected="' + elegida + '" data-valor="' + escaparHTML(op.valor) + '">' + escaparHTML(op.nombre) + '</li>';
+          }).join("")
+    +   '</ul>'
+    + '</div></div>';
+}
+
+// Abre / cierra la lista de un desplegable (solo una abierta a la vez).
+function abrirDesplegable(d, enfocar) {
+  cerrarDesplegables();
+  d.classList.add("abierto");
+  d.querySelector(".desplegable-boton").setAttribute("aria-expanded", "true");
+  const lista = d.querySelector(".desplegable-lista");
+  lista.hidden = false;
+  // Si abajo no cabe (el cuadro de contenido la cortaría), se abre hacia arriba.
+  lista.classList.remove("hacia-arriba");
+  const caja = contenido.getBoundingClientRect(), r = lista.getBoundingClientRect();
+  if (r.bottom > caja.bottom - 8 && r.top - caja.top > caja.bottom - r.bottom) lista.classList.add("hacia-arriba");
+  const elegida = lista.querySelector(".elegida") || lista.firstElementChild;
+  lista.scrollTop = Math.max(0, elegida.offsetTop - lista.clientHeight / 2);
+  if (enfocar) elegida.focus();
+}
+function cerrarDesplegables() {
+  document.querySelectorAll(".desplegable.abierto").forEach(function (d) {
+    d.classList.remove("abierto");
+    d.querySelector(".desplegable-boton").setAttribute("aria-expanded", "false");
+    d.querySelector(".desplegable-lista").hidden = true;
+  });
+}
+// Elegir una opción: aplica el filtro y redibuja todo (el foco vuelve al
+// botón del mismo desplegable, para seguir con el teclado).
+function elegirOpcionFiltro(op) {
+  const clave = op.closest(".desplegable").dataset.filtro;
+  filtros[clave] = clave === "estrellas" ? Number(op.dataset.valor) : op.dataset.valor;
+  pintarPanelFiltros();
+  actualizarBotonFiltros();
+  pintarTarjetas();
+  const boton = document.querySelector('.desplegable[data-filtro="' + clave + '"] .desplegable-boton');
+  if (boton) boton.focus();
+}
+
+function pintarPanelFiltros() {
+  const panel = document.getElementById("panel-filtros");
+  if (!panel) return;
+  // Género: solo los que se usan en esta categoría.
+  const usados = [];
+  entradasActuales.forEach(function (p) { (p.generos || []).forEach(function (g) { if (usados.indexOf(g) === -1) usados.push(g); }); });
+  usados.sort(function (a, b) { return a.localeCompare(b, "es", { numeric: true }); });
+  // Año: de la fecha en que lo vi o terminé.
+  const anios = [];
+  entradasActuales.forEach(function (p) { const a = anioDeEntrada(p); if (a && anios.indexOf(a) === -1) anios.push(a); });
+  anios.sort(function (a, b) { return b - a; });
+  const n = cantidadFiltros();
+  let html = '<div class="panel-filtros-barra"><span>FILTROS //</span><span>' + (n ? n + (n === 1 ? " puesto" : " puestos") : "ninguno") + '</span></div><div class="panel-filtros-cuerpo">';
+  if (usados.length) html += filaFiltroHTML("Género", "genero", [{ valor: "", nombre: "Todos" }].concat(usados.map(function (g) { return { valor: g, nombre: g }; })));
+  html += filaFiltroHTML("Estrellas", "estrellas", [{ valor: 0, nombre: "Todas" }, { valor: 5, nombre: "★ 5" }, { valor: 4, nombre: "★ 4 o más" }, { valor: 3, nombre: "★ 3 o más" }, { valor: 2, nombre: "★ 2 o más" }, { valor: 1, nombre: "★ 1 o más" }]);
+  if (anios.length) html += filaFiltroHTML("Año", "anio", [{ valor: "", nombre: "Todos" }].concat(anios.map(function (a) { return { valor: String(a), nombre: String(a) }; })));
+  if (usaDosFechas(categoriaActual)) html += filaFiltroHTML("Estado", "estado", [{ valor: "", nombre: "Todas" }, { valor: "curso", nombre: "En curso" }, { valor: "terminadas", nombre: "Terminadas" }]);
+  html += filaFiltroHTML("Orden", "orden", ordenesGaleria.map(function (o) { return { valor: o.id, nombre: o.nombre }; }));
+  html += '<button type="button" class="btn-retro filtros-limpiar" id="filtros-limpiar"' + (n ? '' : ' disabled') + '>Limpiar filtros</button></div>';
+  panel.innerHTML = html;
+}
+
+function abrirPanelFiltros() {
+  const panel = document.getElementById("panel-filtros");
+  pintarPanelFiltros();
+  panel.hidden = false;
+  document.getElementById("btn-filtros").setAttribute("aria-expanded", "true");
+}
+function cerrarPanelFiltros() {
+  const panel = document.getElementById("panel-filtros");
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  document.getElementById("btn-filtros").setAttribute("aria-expanded", "false");
+}
+
+// Clics dentro del panel ("Limpiar filtros"). stopPropagation
+// para que el "clic afuera" de abajo no lo cierre.
+galeria.addEventListener("click", function (e) {
+  const panel = e.target.closest("#panel-filtros");
+  if (!panel) return;
+  e.stopPropagation();
+  const op = e.target.closest(".desplegable-opcion");
+  if (op) { elegirOpcionFiltro(op); return; }
+  const boton = e.target.closest(".desplegable-boton");
+  if (boton) {
+    const d = boton.closest(".desplegable");
+    if (d.classList.contains("abierto")) cerrarDesplegables(); else abrirDesplegable(d, e.detail === 0);
+    return;
+  }
+  if (!e.target.closest(".desplegable-lista")) cerrarDesplegables();
+  if (e.target.closest("#filtros-limpiar")) {
+    const texto = filtros.texto;   // la búsqueda no es un filtro del panel: se queda
+    filtros = filtrosVacios();
+    filtros.texto = texto;
+  } else return;
+  pintarPanelFiltros();
+  actualizarBotonFiltros();
+  pintarTarjetas();
+}, true);
+// Teclado en los desplegables: flechas para moverse, Enter/Espacio para
+// elegir, Esc cierra la lista (sin cerrar el panel entero) y Tab la cierra.
+galeria.addEventListener("keydown", function (e) {
+  const d = e.target.closest(".desplegable");
+  if (!d) return;
+  const opcion = e.target.closest(".desplegable-opcion");
+  if (!opcion) {   // en el botón
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); abrirDesplegable(d, true); }
+    else if (e.key === "Escape" && d.classList.contains("abierto")) { e.stopPropagation(); cerrarDesplegables(); }
+    return;
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const otra = e.key === "ArrowDown" ? opcion.nextElementSibling : opcion.previousElementSibling;
+    if (otra) otra.focus();
+  } else if (e.key === "Home" || e.key === "End") {
+    e.preventDefault();
+    const lista = opcion.parentElement;
+    (e.key === "Home" ? lista.firstElementChild : lista.lastElementChild).focus();
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    elegirOpcionFiltro(opcion);
+  } else if (e.key === "Escape") {
+    e.stopPropagation();
+    cerrarDesplegables();
+    d.querySelector(".desplegable-boton").focus();
+  } else if (e.key === "Tab") {
+    cerrarDesplegables();
+  }
+});
+// Se cierra tocando fuera o con Esc.
+document.addEventListener("click", function (e) {
+  if (!e.target.closest(".filtros-envoltorio")) cerrarPanelFiltros();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") cerrarPanelFiltros();
+});
+
+// ===== FECHAS =====
+// En todas las categorías se elige mes y año; el día es opcional.
+// - Películas: una sola fecha ("la vi") -> detalles.fechaVi
+// - El resto (libros, series, juegos, mangas, anime): "Empecé" y
+//   "Terminé" -> detalles.fechaInicio / detalles.fechaFin. Con solo
+//   "Empecé", la entrada está EN CURSO.
+// Se guardan como texto "2026-03" o "2026-03-14" (así se ordenan solas y
+// no hubo que cambiar la base de datos). En la columna vieja fecha_vista
+// (fechaVista) va además el texto legible, por si algún día lo necesito.
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+function usaDosFechas(cat) { return cat !== "peliculas"; }
+
+// Cómo se dice "en curso" en cada categoría.
+function verboEnCurso(cat) {
+  return { libros: "Leyendo", mangas: "Leyendo", juegos: "Jugando" }[cat] || "Viendo";
+}
+
+// "2026-03-14" -> { a: 2026, m: 3, d: 14 } ; "2026-03" -> { a, m, d: null }
+function leerFecha(texto) {
+  const r = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(texto || "").trim());
+  if (!r) return null;
+  return { a: Number(r[1]), m: r[2] ? Number(r[2]) : null, d: r[3] ? Number(r[3]) : null };
+}
+// { a, m, d } -> "2026-03-14" / "2026-03" (sin mes no se guarda en el formato nuevo)
+function escribirFecha(f) {
+  if (!f || !f.m) return "";
+  return f.a + "-" + String(f.m).padStart(2, "0") + (f.d ? "-" + String(f.d).padStart(2, "0") : "");
+}
+
+// Lee las fechas que escribía antes a mano: "11 de noviembre, 2026",
+// "julio 2025", "14/02/2026", "2026-03-20", o solo "2025". Si no la
+// entiende ("el verano pasado"), devuelve null.
+function leerFechaVieja(texto) {
+  const t = normalizarTexto(texto).trim().replace(/\s+/g, " ");
+  if (!t) return null;
+  let r = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(t);
+  if (r) return fechaValida(Number(r[1]), Number(r[2]), r[3] ? Number(r[3]) : null);
+  r = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t);
+  if (r) return fechaValida(Number(r[3]), Number(r[2]), Number(r[1]));
+  r = /^(\d{1,2})[\/.-](\d{4})$/.exec(t);
+  if (r) return fechaValida(Number(r[2]), Number(r[1]), null);
+  const mesesSinTilde = MESES.map(normalizarTexto);
+  r = /^(?:(\d{1,2}) (?:de )?)?([a-z]+)\.?,? (?:de |del )?(\d{4})$/.exec(t);
+  if (r) {
+    // El mes completo ("marzo") o abreviado de 3-4 letras ("mar", "sept").
+    const m = mesesSinTilde.findIndex(function (nombre) {
+      return nombre === r[2] || (r[2].length >= 3 && r[2].length <= 4 && nombre.indexOf(r[2]) === 0);
+    }) + 1;
+    return m ? fechaValida(Number(r[3]), m, r[1] ? Number(r[1]) : null) : null;
+  }
+  r = /^(\d{4})$/.exec(t);
+  if (r) return { a: Number(r[1]), m: null, d: null };
+  return null;
+}
+function fechaValida(a, m, d) {
+  if (a < 1900 || a > 2200 || m < 1 || m > 12) return null;
+  if (d && (d < 1 || d > new Date(a, m, 0).getDate())) return null;
+  return { a: a, m: m, d: d || null };
+}
+
+// "14 de marzo, 2026" · "marzo 2026" · "2026"
+function textoFecha(f) {
+  if (!f) return "";
+  if (!f.m) return String(f.a);
+  return f.d ? f.d + " de " + MESES[f.m - 1] + ", " + f.a : MESES[f.m - 1] + " " + f.a;
+}
+
+// El rango de "Empecé" a "Terminé":
+//   mismo mes con días  -> "3 – 20 de marzo, 2026"
+//   mismo año con días  -> "3 de marzo – 20 de junio, 2026"
+//   sin días            -> "marzo – junio 2026"
+//   entre dos años      -> "28 dic 2025 – 2 feb 2026" / "dic 2025 – feb 2026"
+// Mismo mes pero falta algún día -> solo "marzo 2026".
+function textoRango(ini, fin) {
+  if (!ini) return textoFecha(fin);
+  if (!fin) return textoFecha(ini);
+  if (!ini.m || !fin.m) return textoFecha(ini) + " – " + textoFecha(fin);
+  const conDias = !!(ini.d && fin.d);
+  if (ini.a === fin.a && ini.m === fin.m) {
+    if (conDias && ini.d !== fin.d) return ini.d + " – " + fin.d + " de " + MESES[fin.m - 1] + ", " + fin.a;
+    return conDias ? textoFecha(fin) : MESES[fin.m - 1] + " " + fin.a;
+  }
+  if (ini.a === fin.a) {
+    return conDias
+      ? ini.d + " de " + MESES[ini.m - 1] + " – " + fin.d + " de " + MESES[fin.m - 1] + ", " + fin.a
+      : MESES[ini.m - 1] + " – " + MESES[fin.m - 1] + " " + fin.a;
+  }
+  return conDias
+    ? ini.d + " " + MESES_CORTOS[ini.m - 1] + " " + ini.a + " – " + fin.d + " " + MESES_CORTOS[fin.m - 1] + " " + fin.a
+    : MESES_CORTOS[ini.m - 1] + " " + ini.a + " – " + MESES_CORTOS[fin.m - 1] + " " + fin.a;
+}
+
+// Las fechas de una entrada: { vi, inicio, fin, textoViejo }.
+// Si no tiene fechas nuevas, se leen del texto viejo (en libros, series,
+// etc. pasa a ser la de "Terminé"). Si el texto viejo no se entiende,
+// queda en "textoViejo" y se muestra tal cual.
+function fechasDe(p, cat) {
+  cat = cat || categoriaActual;
+  const det = p.detalles || {};
+  const r = { vi: null, inicio: null, fin: null, textoViejo: "" };
+  if (usaDosFechas(cat)) {
+    r.inicio = leerFecha(det.fechaInicio);
+    r.fin = leerFecha(det.fechaFin);
+  } else {
+    r.vi = leerFecha(det.fechaVi);
+  }
+  if (!r.vi && !r.inicio && !r.fin && p.fechaVista) {
+    const vieja = leerFechaVieja(p.fechaVista);
+    if (vieja) { if (usaDosFechas(cat)) r.fin = vieja; else r.vi = vieja; }
+    else r.textoViejo = String(p.fechaVista);
+  }
+  return r;
+}
+// La fecha que "cuenta" (la vi / la terminé), o null.
+function fechaQueCuenta(p, cat) {
+  const f = fechasDe(p, cat);
+  return usaDosFechas(cat || categoriaActual) ? f.fin : f.vi;
+}
+function anioDeEntrada(p, cat) {
+  const f = fechaQueCuenta(p, cat);
+  return f ? f.a : null;
+}
+function estaEnCurso(p, cat) {
+  const f = fechasDe(p, cat);
+  return usaDosFechas(cat || categoriaActual) && !!f.inicio && !f.fin;
+}
+function tieneFin(p, cat) { return !!fechaQueCuenta(p, cat); }
+
+// El texto de las fechas de una entrada: "14 de marzo, 2026",
+// "3 – 20 de marzo, 2026", "Leyendo desde marzo 2026"...
+function textoFechasDe(p, cat) {
+  cat = cat || categoriaActual;
+  const f = fechasDe(p, cat);
+  if (f.textoViejo) return f.textoViejo;
+  if (!usaDosFechas(cat)) return textoFecha(f.vi);
+  if (f.inicio && !f.fin) return verboEnCurso(cat) + " desde " + textoFecha(f.inicio);
+  return textoRango(f.inicio, f.fin);
+}
+// En la tarjeta: "Fecha en que la vi: 14 de marzo, 2026" (películas) o
+// directo el rango / "Leyendo desde..." en las demás.
+function textoFechaTarjeta(p) {
+  const t = textoFechasDe(p);
+  if (!t) return "";
+  if (!usaDosFechas(categoriaActual) || fechasDe(p).textoViejo) return etiquetaFechaVistaDe(categoriaActual) + ": " + t;
+  return t;
+}
+
+// ¿"Terminé" es antes que "Empecé"? Compara solo hasta donde las dos
+// fechas tienen dato (si una no tiene día, compara año y mes).
+function finAntesQueInicio(ini, fin) {
+  if (!ini || !fin) return false;
+  if (fin.a !== ini.a) return fin.a < ini.a;
+  if (!ini.m || !fin.m) return false;
+  if (fin.m !== ini.m) return fin.m < ini.m;
+  if (!ini.d || !fin.d) return false;
+  return fin.d < ini.d;
+}
+
+// ===== CALENDARIO PROPIO (selector de fecha) =====
+// Nada de <select> ni <input type="date">: el campo es un botón con un
+// iconito y la fecha; al tocarlo se abre un panel flotante con el año
+// (‹ ›) y los 12 meses; al elegir un mes aparecen sus días (lunes a
+// domingo). "Sin día (solo marzo)" se queda con el mes; "Borrar" la saca.
+// El panel va con position: fixed pegado a su botón (por si algún
+// contenedor tiene overflow: hidden) y se cierra tocando fuera o con Esc.
+let fechasFormulario = { vi: "", inicio: "", fin: "" };   // lo elegido en el formulario abierto
+let calendario = null;   // { campo, boton, modo: "meses"|"dias", anio, mes, el }
+
+function botonFechaHTML(campo) {
+  return '<button type="button" class="fecha-boton" data-campo-fecha="' + campo + '">'
+    + '<span class="fecha-boton-icono">' + iconosPropiedad.calendario + '</span>'
+    + '<span class="fecha-boton-texto"></span></button>';
+}
+function pintarBotonesFecha() {
+  document.querySelectorAll(".fecha-boton").forEach(function (b) {
+    const f = leerFecha(fechasFormulario[b.dataset.campoFecha]);
+    b.querySelector(".fecha-boton-texto").textContent = f ? textoFecha(f) : "Elegir fecha";
+    b.classList.toggle("sin-fecha", !f);
+  });
+}
+
+function abrirCalendario(boton) {
+  cerrarCalendario();
+  const campo = boton.dataset.campoFecha;
+  const actual = leerFecha(fechasFormulario[campo]);
+  const hoy = new Date();
+  let anio = hoy.getFullYear(), mes = null, modo = "meses";
+  if (actual) { anio = actual.a; if (actual.m) { mes = actual.m; modo = "dias"; } }
+  else if (campo === "fin") {   // "Terminé" vacío se abre en el año de "Empecé"
+    const ini = leerFecha(fechasFormulario.inicio);
+    if (ini) anio = ini.a;
+  }
+  const el = document.createElement("div");
+  el.className = "calendario";
+  el.setAttribute("role", "dialog");
+  // El clic dentro NO debe llegar al "clic afuera" que lo cierra (el panel
+  // se redibuja al tocar las flechas y el elemento clickeado desaparece).
+  el.addEventListener("click", function (e) { e.stopPropagation(); clicEnCalendario(e); });
+  document.body.appendChild(el);
+  calendario = { campo: campo, boton: boton, modo: modo, anio: anio, mes: mes, el: el };
+  boton.classList.add("abierto");
+  pintarCalendario();
+}
+
+function cerrarCalendario() {
+  if (!calendario) return;
+  calendario.boton.classList.remove("abierto");
+  calendario.el.remove();
+  calendario = null;
+}
+
+function pintarCalendario() {
+  const c = calendario;
+  const elegida = leerFecha(fechasFormulario[c.campo]);
+  const hoy = new Date();
+  let html = '';
+  if (c.modo === "meses") {
+    html += '<div class="cal-cabecera">'
+      + '<button type="button" class="cal-flecha" data-cal="anio-menos" aria-label="Año anterior">‹</button>'
+      + '<span class="cal-titulo">' + c.anio + '</span>'
+      + '<button type="button" class="cal-flecha" data-cal="anio-mas" aria-label="Año siguiente">›</button></div>'
+      + '<div class="cal-meses">' + MESES_CORTOS.map(function (m, k) {
+          const clases = ["cal-mes"];
+          if (elegida && elegida.a === c.anio && elegida.m === k + 1) clases.push("elegido");
+          if (hoy.getFullYear() === c.anio && hoy.getMonth() === k) clases.push("hoy");
+          return '<button type="button" class="' + clases.join(" ") + '" data-cal="mes" data-mes="' + (k + 1) + '">' + m + '</button>';
+        }).join("") + '</div>';
+  } else {
+    const diasEnMes = new Date(c.anio, c.mes, 0).getDate();
+    const primero = (new Date(c.anio, c.mes - 1, 1).getDay() + 6) % 7;   // 0 = lunes
+    let dias = '';
+    for (let k = 0; k < primero; k++) dias += '<span></span>';
+    for (let d = 1; d <= diasEnMes; d++) {
+      const clases = ["cal-dia"];
+      if (elegida && elegida.a === c.anio && elegida.m === c.mes && elegida.d === d) clases.push("elegido");
+      if (hoy.getFullYear() === c.anio && hoy.getMonth() === c.mes - 1 && hoy.getDate() === d) clases.push("hoy");
+      dias += '<button type="button" class="' + clases.join(" ") + '" data-cal="dia" data-dia="' + d + '">' + d + '</button>';
+    }
+    html += '<div class="cal-cabecera">'
+      + '<button type="button" class="cal-flecha" data-cal="mes-menos" aria-label="Mes anterior">‹</button>'
+      + '<button type="button" class="cal-titulo cal-titulo-boton" data-cal="ver-meses" title="Elegir otro mes">' + MESES[c.mes - 1] + ' ' + c.anio + '</button>'
+      + '<button type="button" class="cal-flecha" data-cal="mes-mas" aria-label="Mes siguiente">›</button></div>'
+      + '<div class="cal-semana"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>'
+      + '<div class="cal-dias">' + dias + '</div>';
+  }
+  html += '<div class="cal-pie">';
+  if (c.modo === "dias") html += '<button type="button" class="cal-accion" data-cal="sin-dia">Sin día (solo ' + MESES[c.mes - 1] + ')</button>';
+  if (elegida) html += '<button type="button" class="cal-accion cal-borrar" data-cal="borrar">Borrar</button>';
+  html += '</div>';
+  c.el.innerHTML = html;
+  posicionarCalendario();
+}
+
+// Pegado al botón: abajo si cabe, si no arriba; sin salirse por los lados.
+function posicionarCalendario() {
+  if (!calendario) return;
+  const r = calendario.boton.getBoundingClientRect();
+  const el = calendario.el;
+  const ancho = el.offsetWidth, alto = el.offsetHeight;
+  let top = r.bottom + 6;
+  if (top + alto > window.innerHeight - 8 && r.top - alto - 6 > 8) top = r.top - alto - 6;
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - ancho - 8));
+  el.style.top = top + "px";
+  el.style.left = left + "px";
+}
+
+function elegirFecha(valor) {
+  fechasFormulario[calendario.campo] = valor;
+  cerrarCalendario();
+  pintarBotonesFecha();
+  revisarFechasFormulario();
+}
+
+function clicEnCalendario(e) {
+  const b = e.target.closest("[data-cal]");
+  if (!b || !calendario) return;
+  const c = calendario;
+  switch (b.dataset.cal) {
+    case "anio-menos": c.anio--; break;
+    case "anio-mas": c.anio++; break;
+    case "mes": c.mes = Number(b.dataset.mes); c.modo = "dias"; break;
+    case "ver-meses": c.modo = "meses"; break;
+    case "mes-menos": if (--c.mes < 1) { c.mes = 12; c.anio--; } break;
+    case "mes-mas": if (++c.mes > 12) { c.mes = 1; c.anio++; } break;
+    case "dia": return elegirFecha(escribirFecha({ a: c.anio, m: c.mes, d: Number(b.dataset.dia) }));
+    case "sin-dia": return elegirFecha(escribirFecha({ a: c.anio, m: c.mes, d: null }));
+    case "borrar": return elegirFecha("");
+  }
+  pintarCalendario();
+}
+
+// Abrir con el botón; cerrar tocando fuera o con Esc; seguir al botón si
+// la carpeta se desplaza.
+document.addEventListener("click", function (e) {
+  const boton = e.target.closest(".fecha-boton");
+  if (boton) {
+    if (calendario && calendario.boton === boton) cerrarCalendario(); else abrirCalendario(boton);
+    return;
+  }
+  cerrarCalendario();
+});
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarCalendario(); });
+contenido.addEventListener("scroll", posicionarCalendario);
+window.addEventListener("resize", posicionarCalendario);
+
+// Avisa en el formulario si "Terminé" quedó antes que "Empecé".
+function revisarFechasFormulario() {
+  const error = document.getElementById("f-error-fechas");
+  if (!error) return true;
+  const mal = finAntesQueInicio(leerFecha(fechasFormulario.inicio), leerFecha(fechasFormulario.fin));
+  error.textContent = mal ? "“Terminé” no puede ser antes de “Empecé”." : "";
+  return !mal;
+}
+
+
 // Título "impreso" en la tapa cuando no hay foto (style.css solo lo
 // muestra en los libros; en las demás categorías queda escondido).
+// La primera página de un libro (se ve al abrir la tapa con el mouse):
+// solo título, autor/a, estrellas, fechas y páginas.
+function paginaLibroHTML(p) {
+  const d = p.detalles || {};
+  const fechas = textoFechasDe(p, "libros");
+  return '<div class="libro-pagina" aria-hidden="true">'
+    + '<p class="pagina-titulo">' + escaparHTML(p.titulo) + '</p>'
+    + (d.autor ? '<p class="pagina-autor">' + escaparHTML(d.autor) + '</p>' : '')
+    + '<div class="estrellas pagina-estrellas">' + estrellasHTML(p.estrellas) + '</div>'
+    + (fechas ? '<p class="pagina-dato">' + escaparHTML(fechas) + '</p>' : '')
+    + (d.paginas ? '<p class="pagina-dato">' + escaparHTML(textoPaginas(d.paginas)) + '</p>' : '')
+    + '</div>';
+}
+
+// "124" -> "124 páginas", "unas 220" -> "unas 220 páginas", "1" -> "1 página"
+// (si ya dice "pág..." lo dejo tal cual).
+function textoPaginas(valor) {
+  const t = String(valor || "").trim();
+  if (!t || /p[aá]g/i.test(t)) return t;
+  return t + (t === "1" ? " página" : " páginas");
+}
+
 function tituloImpresoHTML(p) {
   return p.portada ? '' : '<span class="portada-titulo">' + escaparHTML(p.titulo) + '</span>';
 }
@@ -952,6 +1763,319 @@ function citasFichaHTML(p) {
     + '</div>';
 }
 
+// ===== ESTADÍSTICAS (#estadisticas) =====
+// Una "carpeta" más del archivador, pero no guarda entradas: junta las de
+// TODAS las categorías y las resume (cifras grandes, columnas por mes,
+// barras por categoría y género, distribución de estrellas y favoritas).
+// La fecha que cuenta es "la vi" (películas) o "terminé" (las demás): lo
+// que está en curso o sin fecha no entra en un año (sí en "Todo").
+// Los gráficos son HTML + CSS (sin librerías): un solo color oscuro,
+// barras de máximo 24px, punta redondeada y base plana.
+const CAT_ESTADISTICAS = "estadisticas";
+titulos[CAT_ESTADISTICAS] = "# estadísticas";
+const iconoEstadisticas = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#141414" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="12" width="3" height="6"/><rect x="10.5" y="7" width="3" height="11"/><rect x="16" y="3" width="3" height="15"/></svg>';
+
+let anioEstadisticas = null;       // el año elegido ("Todo" = "todo"); se recuerda mientras dure la visita
+let entradasEstadisticas = null;   // [{ p, cat }] de todas las categorías (se piden cada vez que entro)
+
+function nombreCategoria(cat) {
+  const c = categorias.find(function (x) { return x.id === cat; });
+  return c ? c.nombre : cat;
+}
+// Estrellas de una entrada de cualquier categoría (series/anime con
+// temporadas: el promedio). 0 = sin calificar.
+function estrellasDeEn(p, cat) {
+  const prom = usaTemporadas(cat) ? promedioTemporadas(p.detalles.temporadas) : null;
+  return prom ? prom.estrellas : (Number(p.estrellas) || 0);
+}
+// "1.200" -> 1200, "unas 600" -> 600, "12,5" -> 12.5, "" -> 0
+function numeroDePaginas(texto) {
+  const m = String(texto == null ? "" : texto).match(/\d[\d.,]*/);
+  if (!m) return 0;
+  let t = m[0].replace(/[.,]$/, "");
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");   // punto de miles
+  const n = parseFloat(t.replace(",", "."));
+  return isFinite(n) ? n : 0;
+}
+function formatoNumero(n, decimales) {
+  return n.toLocaleString("es-CL", { minimumFractionDigits: decimales || 0, maximumFractionDigits: decimales || 0 });
+}
+function plural(n, uno, varios) { return formatoNumero(n) + " " + (n === 1 ? uno : varios); }
+
+async function mostrarEstadisticas() {
+  portadaEnModoMover = null;
+  tituloCategoria.textContent = titulos[CAT_ESTADISTICAS];
+  contadorEntradas.textContent = "";
+  galeria.innerHTML = '<p class="vacio">Cargando...</p>';
+  try {
+    const listas = await Promise.all(categorias.map(function (c) { return leer("/entradas/" + c.id); }));
+    entradasEstadisticas = [];
+    listas.forEach(function (filas, k) {
+      filas.forEach(function (f) { entradasEstadisticas.push({ p: adaptarEntrada(f), cat: categorias[k].id }); });
+    });
+  } catch (e) {
+    if (categoriaActual === CAT_ESTADISTICAS) galeria.innerHTML = errorDeCargaHTML();
+    return;
+  }
+  if (categoriaActual !== CAT_ESTADISTICAS) return;
+  const anios = aniosConEntradas();
+  if (anioEstadisticas === null || (anioEstadisticas !== "todo" && anios.indexOf(anioEstadisticas) === -1)) {
+    const actual = new Date().getFullYear();
+    anioEstadisticas = anios.indexOf(actual) !== -1 ? actual : (anios[0] || "todo");
+  }
+  pintarEstadisticas();
+  // Si vuelvo de una favorita, a la misma altura.
+  const st = history.state;
+  if (st && typeof st.scroll === "number") contenido.scrollTop = st.scroll;
+}
+
+// Años (de más nuevo a más viejo) que tienen alguna entrada con fecha que cuenta.
+function aniosConEntradas() {
+  const set = {};
+  entradasEstadisticas.forEach(function (v) { const a = anioDeEntrada(v.p, v.cat); if (a) set[a] = true; });
+  return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
+}
+
+function pintarEstadisticas() {
+  const todo = anioEstadisticas === "todo";
+  const lista = todo ? entradasEstadisticas : entradasEstadisticas.filter(function (v) { return anioDeEntrada(v.p, v.cat) === anioEstadisticas; });
+  const afuera = todo ? 0 : entradasEstadisticas.filter(function (v) { return !anioDeEntrada(v.p, v.cat); }).length;
+
+  // Selector de año (pastillas, como los filtros de la galería)
+  const opcionesAnio = aniosConEntradas().map(String).concat(["todo"]);
+  let html = '<div class="est-anios" role="group" aria-label="Año">'
+    + opcionesAnio.map(function (a) {
+        const activa = String(anioEstadisticas) === a;
+        return '<button type="button" class="filtro-opcion' + (activa ? " activa" : "") + '" data-est-anio="' + a + '" aria-pressed="' + activa + '">' + (a === "todo" ? "Todo" : a) + '</button>';
+      }).join("") + '</div>';
+  if (afuera) html += '<p class="est-nota">' + plural(afuera, "entrada en curso o sin fecha no cuenta", "entradas en curso o sin fecha no cuentan") + ' en este año (sí en “Todo”).</p>';
+
+  if (!lista.length) {
+    galeria.innerHTML = html + '<p class="vacio">No hay entradas para mostrar.</p>';
+    return;
+  }
+
+  // Cifras grandes
+  const calificadas = lista.filter(function (v) { return estrellasDeEn(v.p, v.cat) > 0; });
+  const promedio = calificadas.length ? calificadas.reduce(function (s, v) { return s + estrellasDeEn(v.p, v.cat); }, 0) / calificadas.length : 0;
+  const paginas = lista.filter(function (v) { return v.cat === "libros"; }).reduce(function (s, v) { return s + numeroDePaginas(v.p.detalles.paginas); }, 0);
+  html += '<div class="est-cifras">'
+    + cifraHTML(formatoNumero(lista.length), lista.length === 1 ? "entrada" : "entradas")
+    + cifraHTML(calificadas.length ? "★ " + formatoNumero(promedio, 1) : "—", "promedio de estrellas" + (calificadas.length < lista.length ? " (" + calificadas.length + " calificadas)" : ""))
+    + cifraHTML(formatoNumero(Math.round(paginas)), "páginas leídas")
+    + '</div>';
+
+  html += seccionEstHTML(todo ? "Terminadas por año" : "Terminadas por mes", columnasHTML(lista, todo));
+  html += seccionEstHTML("Por categoría", barrasCategoriaHTML(lista));
+  const generos = barrasGenerosHTML(lista);
+  if (generos) html += seccionEstHTML("Géneros más anotados", generos);
+  if (calificadas.length) html += seccionEstHTML("Cómo califico", distribucionHTML(calificadas));
+  html += seccionEstHTML("Favoritas (5 estrellas)", favoritasHTML(lista));
+  galeria.innerHTML = html;
+}
+
+function cifraHTML(valor, etiqueta) {
+  return '<div class="est-cifra"><span class="est-cifra-valor">' + valor + '</span><span class="est-cifra-etiqueta">' + escaparHTML(etiqueta) + '</span></div>';
+}
+function seccionEstHTML(titulo, cuerpo) {
+  return '<section class="est-seccion"><h3 class="est-titulo">' + titulo + '</h3>' + cuerpo + '</section>';
+}
+
+// Columnas: los 12 meses del año elegido, o un año por columna en "Todo".
+// Cada columna es un botón (para el tooltip al pasar o tocar). El número
+// se escribe solo sobre la columna más alta; el resto está en el tooltip
+// y en "Ver como tabla".
+function columnasHTML(lista, todo) {
+  const grupos = [];
+  let sinPeriodo = 0;
+  if (todo) {
+    const anios = aniosConEntradas();
+    if (!anios.length) return '<p class="est-nota">Ninguna entrada tiene fecha todavía.</p>';
+    for (let a = anios[anios.length - 1]; a <= anios[0]; a++) grupos.push({ corto: String(a), largo: String(a), items: [] });
+    lista.forEach(function (v) {
+      const a = anioDeEntrada(v.p, v.cat);
+      if (a) grupos[a - anios[anios.length - 1]].items.push(v); else sinPeriodo++;
+    });
+  } else {
+    for (let m = 0; m < 12; m++) grupos.push({ corto: MESES_CORTOS[m], largo: MESES[m].charAt(0).toUpperCase() + MESES[m].slice(1) + " " + anioEstadisticas, items: [] });
+    lista.forEach(function (v) {
+      const f = fechaQueCuenta(v.p, v.cat);
+      if (f && f.m) grupos[f.m - 1].items.push(v); else sinPeriodo++;
+    });
+  }
+  const maximo = Math.max.apply(null, grupos.map(function (g) { return g.items.length; }));
+  const iMax = grupos.findIndex(function (g) { return g.items.length === maximo; });
+  const tope = escalaBonita(maximo);
+  // Detalle "Películas 2 · Libros 1" de cada columna
+  grupos.forEach(function (g) {
+    const porCat = {};
+    g.items.forEach(function (v) { porCat[v.cat] = (porCat[v.cat] || 0) + 1; });
+    g.detalle = categorias.filter(function (c) { return porCat[c.id]; }).map(function (c) { return c.nombre + " " + porCat[c.id]; }).join(" · ");
+    g.tip = g.largo + ": " + plural(g.items.length, "entrada", "entradas") + (g.detalle ? " (" + g.detalle + ")" : "");
+  });
+  let html = '<div class="est-grafico est-columnas' + (grupos.length > 12 ? " muchas" : "") + '" style="--columnas:' + grupos.length + '">'
+    + lineasGuiaHTML(tope)
+    + '<div class="est-barras">'
+    + grupos.map(function (g, k) {
+        const alto = tope ? g.items.length / tope * 100 : 0;
+        return '<button type="button" class="est-col" data-tip="' + escaparHTML(g.tip) + '" aria-label="' + escaparHTML(g.tip) + '">'
+          + '<span class="est-col-barra' + (g.items.length ? "" : " cero") + '" style="height:' + alto + '%">'
+          + (k === iMax && maximo ? '<span class="est-col-valor">' + maximo + '</span>' : '')
+          + '</span></button>';
+      }).join("")
+    + '</div>'
+    + '<div class="est-ejes">' + grupos.map(function (g) { return '<span>' + g.corto + '</span>'; }).join("") + '</div>'
+    + '<div class="est-tooltip" hidden></div>'
+    + '</div>';
+  if (sinPeriodo) html += '<p class="est-nota">' + plural(sinPeriodo, "entrada no tiene", "entradas no tienen") + (todo ? " fecha" : " mes anotado") + (sinPeriodo === 1 ? " y no sale" : " y no salen") + ' en las columnas.</p>';
+  html += '<details class="est-tabla"><summary>Ver como tabla</summary><table><thead><tr><th>' + (todo ? "Año" : "Mes") + '</th><th>Entradas</th><th>Detalle</th></tr></thead><tbody>'
+    + grupos.map(function (g) { return '<tr><td>' + g.largo + '</td><td>' + g.items.length + '</td><td>' + escaparHTML(g.detalle || "—") + '</td></tr>'; }).join("")
+    + '</tbody></table></details>';
+  return html;
+}
+// El eje: líneas guía cada 1, 2, 5, 10, 20... (máximo 4 líneas) y un
+// tope "redondo" que es la última de ellas.
+function pasoDeEscala(maximo) {
+  return [1, 2, 5, 10, 20, 50, 100, 200, 500].find(function (s) { return maximo / s <= 4; }) || 1000;
+}
+function escalaBonita(maximo) {
+  if (maximo <= 0) return 0;
+  const paso = pasoDeEscala(maximo);
+  return Math.ceil(maximo / paso) * paso;
+}
+function lineasGuiaHTML(tope) {
+  if (!tope) return '';
+  const paso = pasoDeEscala(tope);
+  let html = '<div class="est-guias">';
+  for (let v = tope; v > 0; v -= paso) html += '<span style="bottom:' + (v / tope * 100) + '%"><i>' + formatoNumero(v) + '</i></span>';
+  return html + '</div>';
+}
+
+// Barras horizontales: nombre · barra · "3 · ★ 4,5"
+function barrasHTML(filas) {
+  const maximo = Math.max.apply(null, filas.map(function (f) { return f.valor; }));
+  return '<div class="est-horizontales">' + filas.map(function (f) {
+    return '<div class="est-fila"><span class="est-fila-nombre">' + escaparHTML(f.nombre) + '</span>'
+      + '<span class="est-fila-pista"><span class="est-fila-barra" style="width:' + (maximo ? f.valor / maximo * 100 : 0) + '%"></span></span>'
+      + '<span class="est-fila-valor">' + f.texto + '</span></div>';
+  }).join("") + '</div>';
+}
+function barrasCategoriaHTML(lista) {
+  const filas = categorias.map(function (c) {
+    const suyas = lista.filter(function (v) { return v.cat === c.id; });
+    const cal = suyas.map(function (v) { return estrellasDeEn(v.p, v.cat); }).filter(function (n) { return n > 0; });
+    const prom = cal.length ? cal.reduce(function (a, b) { return a + b; }, 0) / cal.length : 0;
+    return { nombre: c.nombre, valor: suyas.length, texto: suyas.length + (cal.length ? ' · ★ ' + formatoNumero(prom, 1) : '') };
+  }).filter(function (f) { return f.valor > 0; });
+  return barrasHTML(filas);
+}
+function barrasGenerosHTML(lista) {
+  const cuenta = {}, nombre = {};
+  lista.forEach(function (v) {
+    (v.p.generos || []).forEach(function (g) {
+      const k = normalizarTexto(g).trim();   // "Drama" de películas y de series cuentan juntos
+      if (!k) return;
+      cuenta[k] = (cuenta[k] || 0) + 1;
+      if (!nombre[k]) nombre[k] = g;
+    });
+  });
+  const filas = Object.keys(cuenta).sort(function (a, b) { return cuenta[b] - cuenta[a] || nombre[a].localeCompare(nombre[b], "es"); })
+    .slice(0, 8).map(function (k) { return { nombre: nombre[k], valor: cuenta[k], texto: String(cuenta[k]) }; });
+  return filas.length ? barrasHTML(filas) : '';
+}
+
+// Distribución de estrellas: una columna por cada nota de ½ a 5.
+function distribucionHTML(calificadas) {
+  const notas = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+  const cuenta = notas.map(function (n) { return calificadas.filter(function (v) { return estrellasDeEn(v.p, v.cat) === n; }).length; });
+  const maximo = Math.max.apply(null, cuenta);
+  const iMax = cuenta.indexOf(maximo);
+  const tope = escalaBonita(maximo);
+  const nombreNota = function (n) { return n === 0.5 ? "½" : String(Math.floor(n)) + (n % 1 ? "½" : ""); };
+  return '<div class="est-grafico est-columnas est-distribucion" style="--columnas:10">'
+    + lineasGuiaHTML(tope)
+    + '<div class="est-barras">' + notas.map(function (n, k) {
+        const tip = "★ " + nombreNota(n) + ": " + plural(cuenta[k], "entrada", "entradas");
+        return '<button type="button" class="est-col" data-tip="' + tip + '" aria-label="' + tip + '">'
+          + '<span class="est-col-barra' + (cuenta[k] ? "" : " cero") + '" style="height:' + (tope ? cuenta[k] / tope * 100 : 0) + '%">'
+          + (k === iMax ? '<span class="est-col-valor">' + maximo + '</span>' : '') + '</span></button>';
+      }).join("") + '</div>'
+    + '<div class="est-ejes">' + notas.map(function (n) { return '<span>' + nombreNota(n) + '</span>'; }).join("") + '</div>'
+    + '<div class="est-tooltip" hidden></div></div>'
+    + '<details class="est-tabla"><summary>Ver como tabla</summary><table><thead><tr><th>Estrellas</th><th>Entradas</th></tr></thead><tbody>'
+    + notas.map(function (n, k) { return '<tr><td>★ ' + nombreNota(n) + '</td><td>' + cuenta[k] + '</td></tr>'; }).join("")
+    + '</tbody></table></details>';
+}
+
+// Favoritas: las de 5 estrellas con portada. Al tocar una se abre su ficha;
+// "← volver" retrocede en el historial y vuelve acá.
+function favoritasHTML(lista) {
+  const favs = lista.filter(function (v) { return estrellasDeEn(v.p, v.cat) === 5 && v.p.portada; });
+  if (!favs.length) return '<p class="est-nota">Ninguna entrada de 5 estrellas con portada en este período.</p>';
+  return '<div class="est-favoritas">' + favs.map(function (v) {
+    return '<button type="button" class="est-favorita" data-est-cat="' + v.cat + '" data-est-id="' + escaparHTML(v.p.id) + '" title="' + escaparHTML(v.p.titulo) + '">'
+      + '<span class="est-favorita-portada" style="background-image:url(\'' + urlParaCSS(v.p.portada) + '\')"></span>'
+      + '<span class="est-favorita-titulo">' + escaparHTML(v.p.titulo) + '</span>'
+      + '<span class="est-favorita-cat">' + nombreCategoria(v.cat) + '</span></button>';
+  }).join("") + '</div>';
+}
+
+// Tooltip de las columnas: al pasar el mouse, con foco de teclado o al tocar.
+function mostrarTooltipEst(col) {
+  const grafico = col.closest(".est-grafico");
+  const tip = grafico.querySelector(".est-tooltip");
+  grafico.querySelectorAll(".est-col.marcada").forEach(function (c) { c.classList.remove("marcada"); });
+  col.classList.add("marcada");
+  tip.textContent = col.dataset.tip;
+  tip.hidden = false;
+  const rg = grafico.getBoundingClientRect(), rc = col.getBoundingClientRect();
+  const barra = col.querySelector(".est-col-barra").getBoundingClientRect();
+  const ancho = tip.offsetWidth;
+  let x = rc.left - rg.left + rc.width / 2 - ancho / 2;
+  x = Math.max(0, Math.min(x, rg.width - ancho));
+  tip.style.left = x + "px";
+  // Arriba de la barra; si no cabe (barra muy alta), debajo de los meses.
+  const arriba = barra.top - rg.top - tip.offsetHeight - 8;
+  tip.style.top = (arriba >= 0 ? arriba : grafico.querySelector(".est-ejes").getBoundingClientRect().bottom - rg.top + 6) + "px";
+}
+function esconderTooltipEst(grafico) {
+  if (!grafico) return;
+  const tip = grafico.querySelector(".est-tooltip");
+  if (tip) tip.hidden = true;
+  grafico.querySelectorAll(".est-col.marcada").forEach(function (c) { c.classList.remove("marcada"); });
+}
+galeria.addEventListener("mouseover", function (e) {
+  const col = e.target.closest(".est-col");
+  if (col) mostrarTooltipEst(col);
+});
+galeria.addEventListener("mouseout", function (e) {
+  const grafico = e.target.closest(".est-grafico");
+  if (grafico && !grafico.contains(e.relatedTarget)) esconderTooltipEst(grafico);
+});
+galeria.addEventListener("focusin", function (e) {
+  const col = e.target.closest(".est-col");
+  if (col) mostrarTooltipEst(col);
+});
+galeria.addEventListener("focusout", function (e) {
+  const grafico = e.target.closest(".est-grafico");
+  if (grafico && !grafico.contains(e.relatedTarget)) esconderTooltipEst(grafico);
+});
+// Clics de la vista de estadísticas: año, columna (tooltip al tocar) y favoritas.
+galeria.addEventListener("click", function (e) {
+  if (categoriaActual !== CAT_ESTADISTICAS) return;
+  const anio = e.target.closest("[data-est-anio]");
+  if (anio) {
+    anioEstadisticas = anio.dataset.estAnio === "todo" ? "todo" : Number(anio.dataset.estAnio);
+    pintarEstadisticas();
+    return;
+  }
+  const col = e.target.closest(".est-col");
+  if (col) { mostrarTooltipEst(col); return; }
+  const fav = e.target.closest(".est-favorita");
+  if (fav) { irA({ cat: fav.dataset.estCat, vista: "ficha", id: fav.dataset.estId }); return; }
+  document.querySelectorAll(".est-grafico").forEach(esconderTooltipEst);
+});
+
 // ===== FICHA (al hacer clic en una película) =====
 // Dibuja el detalle completo de una entrada. "i" es su posición dentro de
 // entradasActuales (no su id real).
@@ -966,7 +2090,7 @@ function mostrarFicha(i) {
   // posicionX/posicionY, que se ajustan con el mismo botón/modo "mover"
   // que las portadas de la grilla (ver activarModoMoverPortada).
   const fondo = p.portada
-    ? 'style="background-image:radial-gradient(rgba(20,20,20,0.18) 1.1px, transparent 1.3px), url(\'' + p.portada + '\');background-size:5px 5px, cover;background-position:0 0, ' + p.posicionX + '% ' + p.posicionY + '%"'
+    ? 'style="background-image:radial-gradient(rgba(20,20,20,0.18) 1.1px, transparent 1.3px), url(\'' + urlParaCSS(p.portada) + '\');background-size:5px 5px, cover;background-position:0 0, ' + p.posicionX + '% ' + p.posicionY + '%"'
     : '';
   // Una fila "<b>Etiqueta:</b> valor" por cada campo extra de esta
   // categoría (Director/a+Estudio+Fecha+País para películas, Autor/a+
@@ -984,15 +2108,17 @@ function mostrarFicha(i) {
         : "—";
       return '<div class="dato"><b>' + campo.etiqueta + ':</b> ' + valor + '</div>';
     }
-    return '<p class="dato"><b>' + campo.etiqueta + ':</b> ' + (p.detalles[campo.id] || "—") + '</p>';
+    return '<p class="dato"><b>' + campo.etiqueta + ':</b> ' + (escaparHTML(p.detalles[campo.id]) || "—") + '</p>';
   }).join("");
   // Si las estrellas son el promedio de las temporadas, se dice abajo.
   const prom = usaTemporadas(categoriaActual) ? promedioTemporadas(p.detalles.temporadas) : null;
   // "Fecha en que la vi/leí", con la etiqueta que le toque a esta categoría
   // (o nada, si esa categoría no la usa - ver etiquetaFechaVista).
-  const etiquetaFV = etiquetaFechaVistaDe(categoriaActual);
+  // Con dos fechas (Empecé/Terminé) la etiqueta es simplemente "Fechas":
+  // "Fecha en que lo leí: Leyendo desde..." se leía raro.
+  const etiquetaFV = usaDosFechas(categoriaActual) ? "Fechas" : etiquetaFechaVistaDe(categoriaActual);
   const filaFechaVista = etiquetaFV
-    ? '<p class="dato"><b>' + etiquetaFV + ':</b> ' + (p.fechaVista || "—") + '</p>'
+    ? '<p class="dato"><b>' + etiquetaFV + ':</b> ' + (escaparHTML(textoFechasDe(p)) || "—") + '</p>'
     : "";
   const generosFicha = p.generos || [];
   galeria.innerHTML =
@@ -1007,8 +2133,8 @@ function mostrarFicha(i) {
     // otra (ver style.css: esa clase ya no se usa más acá).
     + '<div class="ficha-portada" ' + fondo + '>' + tituloImpresoHTML(p) + iconoMoverPortadaHTML(p) + '</div>'
     + '<div class="ficha-datos">'
-    +     '<h2 class="ficha-titulo">' + p.titulo + '</h2>'
-    +     (usaTituloEs(categoriaActual) ? '<p class="ficha-sub">Título en español: ' + (p.tituloEs || "—") + '</p>' : '')
+    +     '<h2 class="ficha-titulo">' + escaparHTML(p.titulo) + '</h2>'
+    +     (usaTituloEs(categoriaActual) ? '<p class="ficha-sub">Título en español: ' + (escaparHTML(p.tituloEs) || "—") + '</p>' : '')
     // Estrellas de SOLO LECTURA acá: la calificación solo se cambia entrando
     // a "Editar" (ver filaPropiedad("estrella", ...) en mostrarFormulario).
     +     '<div class="rating-edit">' + estrellasHTML(prom ? prom.estrellas : p.estrellas)
@@ -1019,11 +2145,11 @@ function mostrarFicha(i) {
     +     filaFechaVista
     + '</div>'
     + '<p class="ficha-label">Sinopsis</p>'
-    + '<p class="ficha-texto">' + (p.sinopsis || "—") + '</p>'
+    + '<p class="ficha-texto">' + (escaparHTML(p.sinopsis) || "—") + '</p>'
     + citasFichaHTML(p)
     + '<details class="ficha-comentario-desplegable">'
     +   '<summary>Mi comentario</summary>'
-    +   '<div class="ficha-comentario">&gt; ' + (p.comentario || "—") + '</div>'
+    +   '<div class="ficha-comentario">&gt; ' + (escaparHTML(p.comentario) || "—") + '</div>'
     + '</details>';
 
   const elPortada = document.querySelector(".ficha-portada");
@@ -1048,7 +2174,7 @@ function mostrarFormulario(indice) {
     : [];
 
   const val = function (campo) { return editando ? escaparAtributo(editando[campo]) : ""; };
-  const texto = function (campo) { return editando ? (editando[campo] || "") : ""; };
+  const texto = function (campo) { return editando ? escaparHTML(editando[campo]) : ""; };
   // Como val()/texto(), pero para leer adentro de "detalles" en vez de
   // directo del objeto (autor, editorial, paginas... ver camposExtra).
   const valDetalle = function (campo) { return editando ? escaparAtributo(editando.detalles[campo]) : ""; };
@@ -1066,7 +2192,7 @@ function mostrarFormulario(indice) {
     } else if (campo.tipo === "select") {
       const opcionesHtml = campo.opciones.map(function (op) {
         const marcado = editando && editando.detalles[campo.id] === op ? " selected" : "";
-        return '<option value="' + op + '"' + marcado + '>' + (op || "—") + '</option>';
+        return '<option value="' + escaparHTML(op) + '"' + marcado + '>' + (escaparHTML(op) || "—") + '</option>';
       }).join("");
       campoHtml = '<select id="f-' + campo.id + '">' + opcionesHtml + '</select>';
     } else {
@@ -1076,10 +2202,28 @@ function mostrarFormulario(indice) {
   }).join("");
   // "Fecha en que la vi/leí": con la etiqueta de esta categoría, o nada si
   // esta categoría no la usa.
+  // Fechas con el calendario propio: una ("la vi") en películas, o
+  // "Empecé" y "Terminé" en las demás. Si había un texto viejo que no se
+  // entiende, aviso; si no elijo nada, ese texto se conserva al guardar.
   const etiquetaFVForm = etiquetaFechaVistaDe(categoriaActual);
-  const filaFechaVistaForm = etiquetaFVForm
-    ? filaPropiedad("calendario", etiquetaFVForm, '<input id="f-fechaVista" type="text" autocomplete="off" value="' + val("fechaVista") + '">')
-    : "";
+  const fechasEditando = editando ? fechasDe(editando) : { vi: null, inicio: null, fin: null, textoViejo: "" };
+  // Un texto viejo que solo tenía el año tampoco cabe en el calendario
+  // (no hay "solo el año"): se trata igual que uno que no se entiende.
+  const soloAnio = function (f) { return f && !f.m; };
+  let textoViejoForm = fechasEditando.textoViejo;
+  if (soloAnio(fechasEditando.vi) || soloAnio(fechasEditando.fin)) { textoViejoForm = editando.fechaVista; fechasEditando.vi = fechasEditando.fin = null; }
+  fechasFormulario = { vi: escribirFecha(fechasEditando.vi), inicio: escribirFecha(fechasEditando.inicio), fin: escribirFecha(fechasEditando.fin), textoViejo: textoViejoForm };
+  const avisoFechaVieja = textoViejoForm
+    ? '<p class="fecha-aviso">Tenía anotado “' + escaparHTML(textoViejoForm) + '”: elige la fecha en el calendario (si no eliges nada, se conserva).</p>'
+    : '';
+  let filaFechaVistaForm;
+  if (usaDosFechas(categoriaActual)) {
+    filaFechaVistaForm = filaPropiedad("calendario", "Empecé", botonFechaHTML("inicio"))
+      + filaPropiedad("calendario", "Terminé", botonFechaHTML("fin")
+          + '<p class="fecha-error" id="f-error-fechas"></p>' + avisoFechaVieja);
+  } else {
+    filaFechaVistaForm = filaPropiedad("calendario", etiquetaFVForm || "Fecha", botonFechaHTML("vi") + avisoFechaVieja);
+  }
   // El link de portada solo se precarga si era un link (no una imagen subida en base64).
   const linkPortada = (editando && editando.portada && editando.portada.indexOf("data:") !== 0)
     ? editando.portada : "";
@@ -1088,7 +2232,7 @@ function mostrarFormulario(indice) {
   // propio recuadro) - el punteado semitransparente se dibuja con ::after
   // sobre este contenedor, ver style.css.
   const previewInicial = portadaSubida
-    ? '<div class="preview-imagen"><img src="' + portadaSubida + '"></div>'
+    ? '<div class="preview-imagen"><img src="' + escaparAtributo(portadaSubida) + '" alt=""></div>'
     : "";
 
   // autocomplete="off" en cada input/textarea: sin esto, el navegador
@@ -1141,6 +2285,7 @@ function mostrarFormulario(indice) {
 
   renderEtiquetasFormulario();
   renderCitasFormulario();
+  pintarBotonesFecha();
   if (document.getElementById("f-temporadas")) {
     renderTemporadasFormulario();
     document.getElementById("f-temporada-agregar").addEventListener("click", function () {
@@ -1162,8 +2307,10 @@ function mostrarFormulario(indice) {
 
   document.getElementById("f-archivo").addEventListener("change", leerArchivo);
   document.getElementById("f-guardar").addEventListener("click", guardarPelicula);
+  // Cancelar = un paso atrás (a la ficha si estaba editando, a la galería si era nueva).
   document.getElementById("f-cancelar").addEventListener("click", function () {
-    if (indiceEditando !== null) mostrarFicha(indiceEditando); else mostrarGaleria();
+    if (indiceEditando !== null) retroceder(1, { cat: categoriaActual, vista: "ficha", id: entradasActuales[indiceEditando].id });
+    else retroceder(1, { cat: categoriaActual, vista: "galeria" });
   });
   document.getElementById("f-genero-nuevo").addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
@@ -1383,6 +2530,10 @@ async function guardarPelicula() {
     document.getElementById("f-error").textContent = "El título no puede estar vacío.";
     return;
   }
+  if (!revisarFechasFormulario()) {
+    document.getElementById("f-error").textContent = "Revisa las fechas: “Terminé” no puede ser antes de “Empecé”.";
+    return;
+  }
   boton.disabled = true;
   boton.textContent = "Guardando…";
   try {
@@ -1395,7 +2546,7 @@ async function guardarPelicula() {
     boton.textContent = "Guardar";
     return;
   }
-  mostrarGaleria();
+  volverAGaleria();   // retrocede en el historial; la galería se recarga con lo guardado
 }
 
 // El guardado de verdad (lo llama guardarPelicula, que bloquea el botón).
@@ -1422,10 +2573,19 @@ async function guardarEntradaDelFormulario(titulo) {
       .map(function (c) { return { texto: c.texto.trim(), pagina: c.pagina.trim() }; })
       .filter(function (c) { return c.texto !== ""; });
   }
-  // El campo "f-fechaVista" a veces ni siquiera existe en el HTML (si esta
-  // categoría tiene "null" en etiquetaFechaVista) - por eso el chequeo
-  // antes de leer su .value.
-  const elFechaVista = document.getElementById("f-fechaVista");
+  // Fechas: dentro de detalles ("2026-03" / "2026-03-14") y, en la columna
+  // vieja fechaVista, el texto legible. Si no se eligió ninguna y había un
+  // texto viejo, ese texto se conserva tal cual.
+  let fechaVistaTexto = "";
+  if (usaDosFechas(categoriaActual)) {
+    detallesForm.fechaInicio = fechasFormulario.inicio;
+    detallesForm.fechaFin = fechasFormulario.fin;
+  } else {
+    detallesForm.fechaVi = fechasFormulario.vi;
+  }
+  const algunaFecha = fechasFormulario.vi || fechasFormulario.inicio || fechasFormulario.fin;
+  if (algunaFecha) fechaVistaTexto = textoFechasDe({ detalles: detallesForm, fechaVista: "" });
+  else if (fechasFormulario.textoViejo) fechaVistaTexto = fechasFormulario.textoViejo;
 
   const entrada = {
     titulo: titulo,
@@ -1435,7 +2595,7 @@ async function guardarEntradaDelFormulario(titulo) {
     estrellas: estrellasFormulario,     // se elige haciendo clic en las estrellas
     sinopsis: document.getElementById("f-sinopsis").value.trim(),
     comentario: document.getElementById("f-comentario").value.trim(),
-    fechaVista: elFechaVista ? elFechaVista.value.trim() : "",
+    fechaVista: fechaVistaTexto,
     orden: indiceEditando !== null ? entradasActuales[indiceEditando].orden : null,
     // Igual que "orden": si estoy editando, mantengo la posición de recorte
     // que ya tenía (no quiero que guardar el formulario descentre la foto
@@ -1514,7 +2674,7 @@ galeria.addEventListener("click", async function (e) {
   const quitar = e.target.closest(".etiqueta-quitar");
   if (quitar) {
     const nombre = quitar.dataset.quitar;
-    confirmarPersonalizado('¿Eliminar la etiqueta "' + nombre + '"? Se va a sacar de todas las fichas que la tengan.').then(async function (ok) {
+    confirmarPersonalizado('¿Eliminar la etiqueta "' + escaparHTML(nombre) + '"? Se va a sacar de todas las fichas que la tengan.').then(async function (ok) {
       if (ok) await eliminarGenero(nombre);
     });
     return;
@@ -1545,9 +2705,9 @@ galeria.addEventListener("click", async function (e) {
   // ¿clic en "Reintentar" (el servidor no respondió al cargar)?
   if (e.target.closest("#btn-reintentar")) { reintentarCarga(); return; }
   // ¿clic en "volver"?
-  if (e.target.closest("#btn-volver")) { mostrarGaleria(); return; }
+  if (e.target.closest("#btn-volver")) { volverAGaleria(); return; }
   // ¿clic en "editar"? -> abre el formulario precargado con esta ficha
-  if (e.target.closest("#btn-editar")) { if (puedeEscribir()) mostrarFormulario(fichaActual); return; }
+  if (e.target.closest("#btn-editar")) { irA({ cat: categoriaActual, vista: "editar", id: entradasActuales[fichaActual].id }); return; }
   // ¿clic en "eliminar"? -> pide confirmación con el modal propio y borra la
   // ficha DE VERDAD en el backend (no solo de la pantalla).
   if (e.target.closest("#btn-eliminar")) {
@@ -1557,7 +2717,7 @@ galeria.addEventListener("click", async function (e) {
       try {
         await escribir("/entradas/" + categoriaActual + "/" + id, "DELETE");
       } catch (err) { return; }   // ya se avisó; la ficha sigue abierta
-      mostrarGaleria();
+      volverAGaleria();
     });
     return;
   }
@@ -1565,11 +2725,87 @@ galeria.addEventListener("click", async function (e) {
   // la portada nunca llega hasta acá: corta su propia propagación)
   const card = e.target.closest(".card");
   if (card) {
-    posicionGaleria = contenido.scrollTop;   // para volver a esta misma altura al salir de la ficha
-    mostrarFicha(parseInt(card.dataset.index));
+    if (Date.now() < ignorarClicHasta) return;   // fue el final de un arrastre con el dedo
+    // irA anota el scroll de la galería, para volver a esta misma altura.
+    irA({ cat: categoriaActual, vista: "ficha", id: entradasActuales[parseInt(card.dataset.index)].id });
     return;
   }
 });
+
+// ===== LIBROS: LA TAPA SE ABRE POR ENCIMA DE TODO =====
+// Con mouse, al pasar sobre un libro su tapa se abre y deja ver la página
+// de adentro. La tapa abierta sale del libro hacia la izquierda, y el
+// cuadro de contenido (#contenido, que tiene scroll) recorta todo lo que
+// se sale de sus bordes. Por eso la tapa que se abre es una COPIA en una
+// capa fija pegada al <body> (".libro-flotante"), justo encima de la real
+// (que se esconde mientras tanto): así pasa por encima de los bordes de la
+// ventana sin cortarse. La copia no recibe clics (pointer-events: none),
+// así que el clic le llega al libro de abajo y abre la ficha como siempre.
+const conMouse = window.matchMedia("(hover: hover) and (pointer: fine)");
+let tapaFlotante = null;   // { card, portada, capa } de la tapa abierta ahora
+
+function abrirTapaFlotante(card) {
+  const portada = card.querySelector(".libro .portada");
+  if (!portada || portada.classList.contains("modo-mover") || card.classList.contains("arrastrando")) return;
+  const r = portada.getBoundingClientRect();
+  const capa = document.createElement("div");
+  // Misma estructura que en la grilla (.card > .libro > .portada), así la
+  // copia usa los mismos estilos que la tapa real.
+  capa.className = "libro-flotante";
+  capa.innerHTML = '<div class="card"><div class="libro"></div></div>';
+  capa.style.left = r.left + "px";
+  capa.style.top = r.top + "px";
+  capa.style.width = r.width + "px";
+  capa.style.height = r.height + "px";
+  const copia = portada.cloneNode(true);
+  copia.classList.remove("tapa-escondida");   // por si la real seguía escondida por un cierre a medias
+  const manija = copia.querySelector(".portada-mover");
+  if (manija) manija.remove();
+  capa.querySelector(".libro").appendChild(copia);
+  document.body.appendChild(capa);
+  // Con una clase y no con style="...": la tapa sin foto se reconoce por NO
+  // tener atributo style (ver style.css), y un style vacío la cambiaba.
+  portada.classList.add("tapa-escondida");
+  void capa.offsetWidth;            // que el navegador la dibuje cerrada antes de girarla
+  capa.classList.add("abierta");
+  tapaFlotante = { card: card, portada: portada, capa: capa };
+}
+
+// Cierra la tapa abierta: la gira de vuelta y recién al terminar quita la
+// copia y vuelve a mostrar la real. "alTiro" = sin animación (al hacer
+// scroll, cambiar de vista o redibujar las tarjetas).
+function cerrarTapaFlotante(alTiro) {
+  if (!tapaFlotante) return;
+  const t = tapaFlotante;
+  tapaFlotante = null;
+  const terminar = function () {
+    t.capa.remove();
+    // Si mientras se cerraba volví a pasar el mouse por el MISMO libro, ya
+    // hay otra copia abierta encima: la real tiene que seguir escondida
+    // (si no, su foto quedaba tapando la página).
+    if (!tapaFlotante || tapaFlotante.portada !== t.portada) t.portada.classList.remove("tapa-escondida");
+  };
+  if (alTiro) { terminar(); return; }
+  t.capa.classList.remove("abierta");
+  let listo = false;
+  const unaVez = function () { if (!listo) { listo = true; terminar(); } };
+  t.capa.addEventListener("transitionend", unaVez);
+  setTimeout(unaVez, 700);           // por si transitionend no llega
+}
+
+galeria.addEventListener("mouseover", function (e) {
+  if (!conMouse.matches || categoriaActual !== "libros") return;
+  const card = e.target.closest(".card");
+  if (!card || !card.querySelector(".libro")) return;
+  if (tapaFlotante && tapaFlotante.card === card) return;
+  cerrarTapaFlotante();
+  abrirTapaFlotante(card);
+});
+galeria.addEventListener("mouseout", function (e) {
+  if (tapaFlotante && !tapaFlotante.card.contains(e.relatedTarget)) cerrarTapaFlotante();
+});
+contenido.addEventListener("scroll", function () { cerrarTapaFlotante(true); });
+galeria.addEventListener("dragstart", function () { cerrarTapaFlotante(true); });
 
 // ===== ARRASTRAR Y SOLTAR TARJETAS (reordenar la grilla) =====
 // Las 5 funciones de acá abajo se disparan en distintos momentos del
@@ -1614,31 +2850,135 @@ galeria.addEventListener("drop", async function (e) {
   if (!card || indiceArrastrado === null) return;
   e.preventDefault();
   const indiceDestino = parseInt(card.dataset.index);
-  if (indiceDestino !== indiceArrastrado) {
-    // Reordeno el arreglo local primero (igual que antes de conectar el
-    // backend): saco la tarjeta de donde estaba y la meto en su lugar nuevo.
-    const [movida] = entradasActuales.splice(indiceArrastrado, 1);
-    entradasActuales.splice(indiceDestino, 0, movida);
-
-    // Ahora recorro TODA la lista y le mando a cada entrada su nueva
-    // posición (su índice "i") como valor de "orden", para que el orden
-    // quede guardado de verdad en la base de datos y no solo en pantalla.
-    try {
-      for (let i = 0; i < entradasActuales.length; i++) {
-        const p = entradasActuales[i];
-        await escribir("/entradas/" + categoriaActual + "/" + p.id, "PUT", {
-          titulo: p.titulo, tituloEs: p.tituloEs, portada: p.portada,
-          estrellas: p.estrellas, sinopsis: p.sinopsis, comentario: p.comentario,
-          fechaVista: p.fechaVista, orden: i,
-          posicionX: p.posicionX, posicionY: p.posicionY,
-          detalles: p.detalles
-        });
-      }
-    } catch (err) { /* ya se avisó; la galería se redibuja con lo que quedó guardado */ }
-    posicionGaleria = contenido.scrollTop;   // que reordenar no me mande de vuelta arriba
-    await mostrarGaleria();
-  }
+  const desde = indiceArrastrado;
   indiceArrastrado = null;
+  await reordenar(desde, indiceDestino);
+});
+
+// Mueve la entrada de la posición "desde" a "hasta" y guarda el orden
+// nuevo. La usan el arrastre con mouse y el arrastre con el dedo. Solo le
+// manda al backend las entradas cuyo "orden" cambió de verdad (si muevo la
+// tercera a la segunda, son dos PUT, no uno por cada entrada de la lista).
+async function reordenar(desde, hasta) {
+  if (desde === hasta || !puedeEscribir() || !reordenarPermitido()) return;
+  const [movida] = entradasActuales.splice(desde, 1);
+  entradasActuales.splice(hasta, 0, movida);
+  // UN solo envío con el orden completo (el backend lo guarda entero o
+  // nada). Antes era un envío por entrada, uno tras otro, y si se cortaba a
+  // la mitad el orden quedaba mezclado (eso le pasó a Películas).
+  try {
+    await escribir("/entradas/" + categoriaActual + "/orden", "PUT", {
+      ids: entradasActuales.map(function (p) { return p.id; })
+    });
+  } catch (err) { /* ya se avisó; la galería se redibuja con lo que quedó guardado */ }
+  posicionGaleria = contenido.scrollTop;   // que reordenar no me mande de vuelta arriba
+  await mostrarGaleria();
+}
+
+
+// ===== REORDENAR CON EL DEDO (teléfono) =====
+// El arrastre de HTML5 de arriba no funciona con el dedo. Acá: dejar el
+// dedo apretado ~450 ms sobre una tarjeta sin moverlo la "agarra" (si se
+// mueve más de 8 px antes, es scroll y no pasa nada). Mientras la arrastro,
+// una copia va pegada al dedo, la original queda desteñida y la tarjeta
+// bajo el dedo se marca como destino. Cerca del borde de arriba o de abajo,
+// la carpeta se desplaza sola. Al soltar, reordenar() con la misma lógica.
+const ESPERA_AGARRE = 450;   // ms con el dedo quieto para agarrar
+const TOLERANCIA_TOQUE = 8;  // px que se puede mover antes de que cuente como scroll
+let toque = null;            // el arrastre con el dedo en curso (o null)
+let ignorarClicHasta = 0;    // el "clic" que manda el navegador al soltar no abre la ficha
+
+galeria.addEventListener("touchstart", function (e) {
+  if (e.touches.length !== 1 || !puedeEscribir() || !reordenarPermitido() || portadaEnModoMover) return;
+  const card = e.target.closest(".card");
+  if (!card || e.target.closest(".portada-mover")) return;
+  const t = e.touches[0];
+  toque = { card: card, indice: parseInt(card.dataset.index), x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, activo: false, destino: null, fantasma: null };
+  toque.temporizador = setTimeout(agarrarConElDedo, ESPERA_AGARRE);
+}, { passive: true });
+
+function agarrarConElDedo() {
+  if (!toque) return;
+  toque.activo = true;
+  if (navigator.vibrate) navigator.vibrate(30);
+  const r = toque.card.getBoundingClientRect();
+  toque.dx = toque.x - r.left;   // dónde la agarré, para que no "salte" al dedo
+  toque.dy = toque.y - r.top;
+  const fantasma = toque.card.cloneNode(true);
+  fantasma.classList.add("card-fantasma");
+  fantasma.style.width = r.width + "px";
+  fantasma.style.height = r.height + "px";
+  document.body.appendChild(fantasma);
+  toque.fantasma = fantasma;
+  toque.card.classList.add("arrastrando");
+  moverFantasma();
+  desplazarCercaDelBorde();
+}
+
+function moverFantasma() {
+  toque.fantasma.style.transform = "translate(" + (toque.x - toque.dx) + "px," + (toque.y - toque.dy) + "px) rotate(-2deg)";
+  // ¿Qué tarjeta hay bajo el dedo? (la copia no cuenta: pointer-events none)
+  const bajo = document.elementFromPoint(toque.x, toque.y);
+  const destino = bajo ? bajo.closest(".grid-cards .card") : null;
+  if (toque.destino && toque.destino !== destino) toque.destino.classList.remove("sobre-destino");
+  toque.destino = (destino && destino !== toque.card) ? destino : null;
+  if (toque.destino) toque.destino.classList.add("sobre-destino");
+}
+
+// Mientras el dedo esté cerca del borde de arriba o de abajo de la
+// carpeta (o de la pantalla), la carpeta se desplaza sola.
+function desplazarCercaDelBorde() {
+  if (!toque || !toque.activo) return;
+  const r = contenido.getBoundingClientRect();
+  const arriba = Math.max(r.top, 0), abajo = Math.min(r.bottom, window.innerHeight);
+  const zona = 70;
+  let paso = 0;
+  if (toque.y < arriba + zona) paso = -Math.ceil((arriba + zona - toque.y) / 6);
+  else if (toque.y > abajo - zona) paso = Math.ceil((toque.y - (abajo - zona)) / 6);
+  if (paso) { contenido.scrollTop += paso; moverFantasma(); }
+  requestAnimationFrame(desplazarCercaDelBorde);
+}
+
+document.addEventListener("touchmove", function (e) {
+  if (!toque) return;
+  const t = e.touches[0];
+  toque.x = t.clientX;
+  toque.y = t.clientY;
+  if (!toque.activo) {
+    // Se movió antes de agarrar: es scroll, no arrastre.
+    if (Math.hypot(t.clientX - toque.x0, t.clientY - toque.y0) > TOLERANCIA_TOQUE) soltarToque();
+    return;
+  }
+  e.preventDefault();   // que no se desplace la página mientras arrastro (por eso passive: false)
+  moverFantasma();
+}, { passive: false });
+
+document.addEventListener("touchend", function (e) {
+  if (!toque) return;
+  const t = toque;
+  if (t.activo) {
+    e.preventDefault();                  // sin "clic" al soltar...
+    ignorarClicHasta = Date.now() + 600; // ...y por si igual llega, no abre la ficha
+  }
+  const destino = t.destino ? parseInt(t.destino.dataset.index) : null;
+  soltarToque();
+  if (t.activo && destino !== null) reordenar(t.indice, destino);
+});
+document.addEventListener("touchcancel", function () { soltarToque(); });
+
+// Deja todo como estaba (sin copia, sin marcas).
+function soltarToque() {
+  if (!toque) return;
+  clearTimeout(toque.temporizador);
+  if (toque.fantasma) toque.fantasma.remove();
+  toque.card.classList.remove("arrastrando");
+  if (toque.destino) toque.destino.classList.remove("sobre-destino");
+  toque = null;
+}
+
+// En Android, dejar el dedo apretado abre el menú de "copiar imagen" etc.
+galeria.addEventListener("contextmenu", function (e) {
+  if (puedeEscribir() && e.target.closest(".card")) e.preventDefault();
 });
 
 // Se dispara SIEMPRE al terminar el arrastre (se haya soltado bien o no).
@@ -1744,10 +3084,11 @@ function abrirAvisoSecreto() {
 // (POST /verificar-clave, que no escribe nada) y, si es correcta, se guarda
 // en sessionStorage. Si ya estaba guardada (recargué la misma pestaña), la
 // pantalla ni aparece. "Solo quiero mirar" entra sin clave, en modo lectura.
-function mostrarArranque() {
+// "alEntrar" se llama cuando ya se entró (con clave o a mirar).
+function mostrarArranque(alEntrar) {
   const pantalla = document.getElementById("pantalla-arranque");
-  if (!pantalla) return;
-  if (puedeEscribir()) { pantalla.remove(); return; }
+  if (!pantalla) { alEntrar(); return; }
+  if (puedeEscribir()) { pantalla.remove(); alEntrar(); return; }
 
   const textoUsuario = "@" + USUARIO.usuario;
   const elUsuario = document.getElementById("login-usuario");
@@ -1767,6 +3108,7 @@ function mostrarArranque() {
     terminado = true;
     clearTimeout(espera);
     aplicarModo();
+    alEntrar();
     pantalla.classList.add("oculta");
     setTimeout(function () { pantalla.remove(); }, 450);
   }
@@ -1829,11 +3171,10 @@ function mostrarArranque() {
 // que los use (si no, generosDisponibles estaría vacío la primera vez).
 async function iniciar() {
   aplicarModo();
-  mostrarArranque();
   pintarUsuario();
   construirSidebar();
-  // La página arranca con el archivador cerrado: no se abre ninguna
-  // categoría hasta que se haga clic en una carpeta (abrirCategoria ya se
-  // encarga de pedir los géneros de esa categoría en ese momento).
+  // Después de entrar, se abre la vista que diga la dirección (#libros...).
+  mostrarArranque(iniciarRuta);
+  // Sin # en la dirección, arranca con el archivador cerrado.
 }
 iniciar();
